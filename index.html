@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Clínica de Estética</title>
+  <meta name="description" content="Clínica de estética completa: tratamentos faciais, corporais, sobrancelhas, cílios e depilação. Agende online." />
+  <meta name="theme-color" content="#FAF6F3" />
+
+  <!-- Fontes: Cormorant Garamond (títulos) + Plus Jakarta Sans (texto) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+
+  <!-- ============================== HEADER ============================== -->
+  <header class="site-header" id="siteHeader">
+    <div class="container header__inner">
+      <a href="#inicio" class="brand" aria-label="Ir para o início">
+        <span class="brand__mark" data-bind="logoInitials">E</span>
+        <span class="brand__text">
+          <span class="brand__name" data-bind="clinicName">Clínica</span>
+          <span class="brand__tagline" data-bind="tagline">Estética &amp; Bem-estar</span>
+        </span>
+      </a>
+
+      <nav class="nav" aria-label="Navegação principal">
+        <ul class="nav__list">
+          <li><a href="#inicio" class="nav__link">Início</a></li>
+          <li><a href="#servicos" class="nav__link">Serviços</a></li>
+          <li><a href="#precos" class="nav__link">Preços</a></li>
+          <li><a href="#sobre" class="nav__link">Sobre</a></li>
+          <li><a href="#resultados" class="nav__link">Resultados</a></li>
+          <li><a href="#agendar" class="nav__link">Agendar</a></li>
+          <li><a href="#contato" class="nav__link">Contato</a></li>
+        </ul>
+      </nav>
+
+      <div class="header__actions">
+        <a href="#agendar" class="btn btn--gold btn--sm header__cta">
+          <i data-lucide="calendar-check"></i><span>Agendar Horário</span>
+        </a>
+        <button type="button" class="icon-btn" id="openAdminBtn" aria-label="Acessar painel administrativo" title="Painel Admin">
+          <i data-lucide="lock"></i>
+        </button>
+        <button type="button" class="icon-btn nav-toggle" id="navToggle" aria-label="Abrir menu" aria-expanded="false" aria-controls="mobileNav">
+          <i data-lucide="menu"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Menu mobile -->
+    <div class="mobile-nav" id="mobileNav" hidden>
+      <ul>
+        <li><a href="#inicio">Início</a></li>
+        <li><a href="#servicos">Serviços</a></li>
+        <li><a href="#precos">Preços</a></li>
+        <li><a href="#sobre">Sobre</a></li>
+        <li><a href="#resultados">Resultados</a></li>
+        <li><a href="#agendar">Agendar</a></li>
+        <li><a href="#contato">Contato</a></li>
+      </ul>
+      <a href="#agendar" class="btn btn--gold btn--block">Agendar Horário</a>
+    </div>
+  </header>
+
+  <main id="conteudo">
+    <!-- ============================== HERO ============================== -->
+    <section class="hero" id="inicio">
+      <div class="hero__media">
+        <img id="heroImage" alt="Ambiente de cuidado e bem-estar da clínica" fetchpriority="high" />
+      </div>
+      <div class="container hero__content">
+        <span class="eyebrow reveal"><i data-lucide="sparkles"></i> <span data-bind="tagline">Estética &amp; Bem-estar</span></span>
+        <h1 class="hero__title reveal" id="heroTitle">Sua beleza, cuidada com ciência e delicadeza</h1>
+        <p class="hero__subtitle reveal" id="heroSubtitle">Protocolos personalizados para realçar o que você tem de mais bonito.</p>
+        <div class="hero__buttons reveal">
+          <a href="#agendar" class="btn btn--gold btn--lg"><i data-lucide="calendar-check"></i> Agendar Horário</a>
+          <a href="#servicos" class="btn btn--outline-light btn--lg">Conhecer Procedimentos</a>
+        </div>
+        <ul class="hero__trust reveal" aria-label="Destaques da clínica">
+          <li><strong id="statRating">5.0</strong><span>avaliação média</span></li>
+          <li><strong id="statServices">10+</strong><span>procedimentos</span></li>
+          <li><strong>100%</strong><span>biossegurança</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Faixa de destaques (3 serviços principais) -->
+    <section class="highlights" aria-label="Serviços em destaque">
+      <div class="container">
+        <div class="highlights__grid" id="highlightsGrid"></div>
+      </div>
+    </section>
+
+    <!-- ============================== SERVIÇOS ============================== -->
+    <section class="section" id="servicos">
+      <div class="container">
+        <header class="section__header reveal">
+          <span class="eyebrow">Procedimentos</span>
+          <h2 class="section__title">Tratamentos pensados para você</h2>
+          <p class="section__lead">Do rosto ao corpo, cada protocolo é adaptado à sua pele, ao seu momento e aos seus objetivos.</p>
+        </header>
+        <div class="chips" id="serviceFilters" role="tablist" aria-label="Filtrar serviços por categoria"></div>
+        <div class="services-grid" id="servicesGrid" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- ============================== PREÇOS ============================== -->
+    <section class="section section--cream" id="precos">
+      <div class="container">
+        <header class="section__header reveal">
+          <span class="eyebrow">Investimento</span>
+          <h2 class="section__title">Tabela de preços</h2>
+          <p class="section__lead">Valores transparentes, por sessão. Consulte pacotes especiais pelo WhatsApp.</p>
+        </header>
+        <div class="price-board" id="priceBoard"></div>
+      </div>
+    </section>
+
+    <!-- ============================== SOBRE ============================== -->
+    <section class="section" id="sobre">
+      <div class="container about">
+        <div class="about__media reveal">
+          <img id="specialistPhoto" alt="Especialista responsável pela clínica" loading="lazy" />
+          <div class="about__badge">
+            <i data-lucide="award"></i>
+            <div><strong id="specialistRegistry">Registro profissional</strong><span>Responsável técnica</span></div>
+          </div>
+        </div>
+        <div class="about__content">
+          <span class="eyebrow reveal">Sobre nós</span>
+          <h2 class="section__title reveal">Cuidado que começa na escuta</h2>
+          <p class="about__story reveal" id="aboutStory"></p>
+          <div class="specialist reveal">
+            <h3 id="specialistName">Especialista</h3>
+            <p class="specialist__role" id="specialistRole"></p>
+            <p id="specialistBio"></p>
+            <ul class="tag-list" id="specialistCerts"></ul>
+          </div>
+          <div class="pillars">
+            <article class="pillar reveal">
+              <span class="pillar__icon"><i data-lucide="sparkles"></i></span>
+              <h4>Protocolos personalizados</h4>
+              <p>Avaliação individual antes de cada tratamento, com plano feito para a sua pele.</p>
+            </article>
+            <article class="pillar reveal">
+              <span class="pillar__icon"><i data-lucide="shield-check"></i></span>
+              <h4>Biossegurança rigorosa</h4>
+              <p>Materiais descartáveis, esterilização em autoclave e ambiente higienizado.</p>
+            </article>
+            <article class="pillar reveal">
+              <span class="pillar__icon"><i data-lucide="flask-conical"></i></span>
+              <h4>Dermocosméticos</h4>
+              <p>Ativos de alta performance e marcas com eficácia comprovada.</p>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== GALERIA ============================== -->
+    <section class="section section--cream" id="resultados">
+      <div class="container">
+        <header class="section__header reveal">
+          <span class="eyebrow">Galeria</span>
+          <h2 class="section__title">Resultados &amp; ambiente</h2>
+          <p class="section__lead">Conheça nosso espaço e alguns resultados compartilhados por clientes.</p>
+        </header>
+        <div class="chips" id="galleryFilters" role="tablist" aria-label="Filtrar galeria">
+          <button type="button" class="chip is-active" data-filter="all" role="tab" aria-selected="true">Todos</button>
+          <button type="button" class="chip" data-filter="ambiente" role="tab" aria-selected="false">Ambiente</button>
+          <button type="button" class="chip" data-filter="resultados" role="tab" aria-selected="false">Resultados Autorizados</button>
+        </div>
+        <div class="gallery-grid" id="galleryGrid"></div>
+        <p class="disclaimer"><i data-lucide="shield-check"></i> Imagens de resultados publicadas com autorização expressa das clientes. Resultados podem variar de pessoa para pessoa.</p>
+      </div>
+    </section>
+
+    <!-- ============================== AGENDAMENTO ============================== -->
+    <section class="section" id="agendar">
+      <div class="container">
+        <header class="section__header reveal">
+          <span class="eyebrow">Agendamento online</span>
+          <h2 class="section__title">Reserve seu horário</h2>
+          <p class="section__lead">Escolha o procedimento, o dia e o horário. A confirmação segue direto para o nosso WhatsApp.</p>
+        </header>
+
+        <form class="booking" id="bookingForm" novalidate>
+          <div class="booking__main">
+            <!-- Passo 1 -->
+            <fieldset class="booking__step">
+              <legend><span class="step-num">1</span> Seus dados</legend>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="bkName">Nome completo</label>
+                  <input type="text" id="bkName" name="clientName" autocomplete="name" placeholder="Como podemos te chamar?" maxlength="80" />
+                </div>
+                <div class="field">
+                  <label for="bkPhone">Telefone / WhatsApp</label>
+                  <input type="tel" id="bkPhone" name="phone" autocomplete="tel" inputmode="numeric" placeholder="(11) 98765-4321" maxlength="16" />
+                </div>
+              </div>
+            </fieldset>
+
+            <!-- Passo 2 -->
+            <fieldset class="booking__step">
+              <legend><span class="step-num">2</span> Procedimento</legend>
+              <div class="field">
+                <label for="bkService">Serviço</label>
+                <select id="bkService" name="serviceId"></select>
+              </div>
+            </fieldset>
+
+            <!-- Passo 3 -->
+            <fieldset class="booking__step">
+              <legend><span class="step-num">3</span> Data e horário</legend>
+              <div class="booking__schedule">
+                <div class="calendar" id="calendar" aria-label="Calendário de datas disponíveis">
+                  <div class="calendar__head">
+                    <button type="button" class="icon-btn icon-btn--sm" id="calPrev" aria-label="Mês anterior"><i data-lucide="chevron-left"></i></button>
+                    <strong class="calendar__title" id="calTitle"></strong>
+                    <button type="button" class="icon-btn icon-btn--sm" id="calNext" aria-label="Próximo mês"><i data-lucide="chevron-right"></i></button>
+                  </div>
+                  <div class="calendar__weekdays" aria-hidden="true">
+                    <span>D</span><span>S</span><span>T</span><span>Q</span><span>Q</span><span>S</span><span>S</span>
+                  </div>
+                  <div class="calendar__grid" id="calGrid" role="grid"></div>
+                  <div class="calendar__legend">
+                    <span><i class="dot dot--available"></i> Disponível</span>
+                    <span><i class="dot dot--closed"></i> Fechado / lotado</span>
+                  </div>
+                </div>
+                <div class="slots">
+                  <p class="slots__label" id="slotsLabel">Horários disponíveis</p>
+                  <div class="slots__grid" id="slotsGrid" role="listbox" aria-label="Horários"></div>
+                </div>
+              </div>
+              <div class="field field--hidden-error" data-field="date"><input type="hidden" name="date" /></div>
+              <div class="field field--hidden-error" data-field="time"><input type="hidden" name="time" /></div>
+            </fieldset>
+
+            <!-- Passo 4 -->
+            <fieldset class="booking__step">
+              <legend><span class="step-num">4</span> Cupom de desconto <small>(opcional)</small></legend>
+              <div class="coupon">
+                <div class="field">
+                  <label for="bkCoupon" class="sr-only">Código do cupom</label>
+                  <input type="text" id="bkCoupon" name="coupon" placeholder="Ex.: BEMVINDA10" maxlength="20" autocomplete="off" />
+                </div>
+                <button type="button" class="btn btn--outline" id="applyCouponBtn">Aplicar</button>
+              </div>
+              <p class="coupon__feedback" id="couponFeedback" aria-live="polite"></p>
+            </fieldset>
+          </div>
+
+          <!-- Resumo -->
+          <aside class="booking__summary" aria-label="Resumo do agendamento">
+            <h3>Resumo</h3>
+            <dl class="summary-list">
+              <div><dt>Serviço</dt><dd id="sumService">—</dd></div>
+              <div><dt>Duração</dt><dd id="sumDuration">—</dd></div>
+              <div><dt>Data</dt><dd id="sumDate">—</dd></div>
+              <div><dt>Horário</dt><dd id="sumTime">—</dd></div>
+            </dl>
+            <dl class="summary-total">
+              <div><dt>Subtotal</dt><dd id="sumSubtotal">R$ 0,00</dd></div>
+              <div class="summary-discount" id="sumDiscountRow" hidden><dt>Desconto <span id="sumCouponCode"></span></dt><dd id="sumDiscount">− R$ 0,00</dd></div>
+              <div class="summary-final"><dt>Total</dt><dd id="sumTotal">R$ 0,00</dd></div>
+            </dl>
+            <button type="submit" class="btn btn--gold btn--block btn--lg" id="bookingSubmit">
+              <i data-lucide="calendar-check"></i> Confirmar agendamento
+            </button>
+            <p class="summary-note">Ao confirmar, abriremos o WhatsApp da clínica com os detalhes do seu horário.</p>
+          </aside>
+        </form>
+      </div>
+    </section>
+
+    <!-- ============================== AVALIAÇÕES ============================== -->
+    <section class="section section--cream" id="avaliacoes">
+      <div class="container">
+        <header class="section__header reveal">
+          <span class="eyebrow">Depoimentos</span>
+          <h2 class="section__title">Quem viveu, recomenda</h2>
+          <p class="section__lead"><span class="stars stars--lg" aria-hidden="true">★★★★★</span> <strong id="reviewsAverage">5.0</strong> de média em <span id="reviewsCount">0</span> avaliações</p>
+        </header>
+        <div class="carousel">
+          <button type="button" class="icon-btn carousel__btn carousel__btn--prev" id="reviewsPrev" aria-label="Depoimento anterior"><i data-lucide="chevron-left"></i></button>
+          <div class="carousel__track" id="reviewsTrack" tabindex="0" aria-label="Depoimentos de clientes"></div>
+          <button type="button" class="icon-btn carousel__btn carousel__btn--next" id="reviewsNext" aria-label="Próximo depoimento"><i data-lucide="chevron-right"></i></button>
+        </div>
+        <div class="center">
+          <button type="button" class="btn btn--outline" id="openReviewBtn"><i data-lucide="message-square"></i> Deixar minha avaliação</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== CONTATO ============================== -->
+    <section class="section" id="contato">
+      <div class="container">
+        <div class="insta reveal">
+          <div class="insta__head">
+            <div>
+              <span class="eyebrow">Instagram</span>
+              <h2 class="section__title section__title--sm">Acompanhe <span data-bind="instagramHandle">@suaclinica</span></h2>
+            </div>
+            <a class="btn btn--outline" id="instaFollowBtn" href="#" target="_blank" rel="noopener">
+              <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.4" cy="6.6" r="1" fill="currentColor" stroke="none"/></svg>
+              Seguir
+            </a>
+          </div>
+          <div class="insta__grid" id="instaGrid"></div>
+        </div>
+
+        <div class="contact">
+          <div class="contact__info reveal">
+            <span class="eyebrow">Contato</span>
+            <h2 class="section__title section__title--sm">Venha nos visitar</h2>
+            <ul class="contact-list">
+              <li><span class="contact-list__icon"><i data-lucide="map-pin"></i></span><div><strong>Endereço</strong><span id="contactAddress"></span></div></li>
+              <li><span class="contact-list__icon"><i data-lucide="phone"></i></span><div><strong>Telefone</strong><a id="contactPhone" href="#"></a></div></li>
+              <li><span class="contact-list__icon contact-list__icon--wa"><svg class="svg-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg></span><div><strong>WhatsApp</strong><a id="contactWhatsapp" href="#" target="_blank" rel="noopener"></a></div></li>
+              <li><span class="contact-list__icon"><i data-lucide="mail"></i></span><div><strong>E-mail</strong><a id="contactEmail" href="#"></a></div></li>
+            </ul>
+            <div class="hours">
+              <h3><i data-lucide="clock"></i> Horário de funcionamento</h3>
+              <ul id="hoursList"></ul>
+            </div>
+          </div>
+          <div class="contact__map reveal">
+            <iframe id="mapFrame" title="Mapa de localização da clínica" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ============================== FOOTER ============================== -->
+  <footer class="site-footer">
+    <div class="container footer__inner">
+      <div class="footer__brand">
+        <span class="brand__mark" data-bind="logoInitials">E</span>
+        <div>
+          <strong data-bind="clinicName">Clínica</strong>
+          <p data-bind="tagline">Estética &amp; Bem-estar</p>
+        </div>
+      </div>
+      <nav class="footer__nav" aria-label="Links do rodapé">
+        <a href="#servicos">Serviços</a><a href="#precos">Preços</a><a href="#agendar">Agendar</a><a href="#contato">Contato</a>
+      </nav>
+      <p class="footer__copy">© <span id="footerYear"></span> <span data-bind="clinicName">Clínica</span>. Todos os direitos reservados.</p>
+    </div>
+  </footer>
+
+  <!-- Botão flutuante WhatsApp -->
+  <a class="wa-float" id="waFloat" href="#" target="_blank" rel="noopener" aria-label="Conversar no WhatsApp">
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg>
+    <span class="wa-float__label">Fale conosco</span>
+  </a>
+
+  <!-- ============================== MODAIS ============================== -->
+  <!-- Lightbox -->
+  <div class="modal modal--lightbox" id="lightbox" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Imagem ampliada">
+    <div class="modal__backdrop" data-close></div>
+    <figure class="lightbox__figure">
+      <img id="lightboxImg" alt="" />
+      <figcaption id="lightboxCaption"></figcaption>
+    </figure>
+    <button type="button" class="icon-btn lightbox__nav lightbox__nav--prev" id="lightboxPrev" aria-label="Imagem anterior"><i data-lucide="chevron-left"></i></button>
+    <button type="button" class="icon-btn lightbox__nav lightbox__nav--next" id="lightboxNext" aria-label="Próxima imagem"><i data-lucide="chevron-right"></i></button>
+    <button type="button" class="icon-btn lightbox__close" data-close aria-label="Fechar"><i data-lucide="x"></i></button>
+  </div>
+
+  <!-- Login admin -->
+  <div class="modal" id="loginModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+    <div class="modal__backdrop" data-close></div>
+    <div class="modal__dialog modal__dialog--sm">
+      <button type="button" class="icon-btn modal__close" data-close aria-label="Fechar"><i data-lucide="x"></i></button>
+      <div class="login__icon"><i data-lucide="lock"></i></div>
+      <h2 id="loginTitle" class="modal__title center">Painel administrativo</h2>
+      <p class="center muted">Acesso restrito à equipe da clínica.</p>
+      <form id="loginForm" novalidate>
+        <div class="field">
+          <label for="loginPassword">Senha</label>
+          <div class="input-group">
+            <input type="password" id="loginPassword" name="password" autocomplete="current-password" placeholder="Digite a senha" />
+            <button type="button" class="icon-btn icon-btn--sm" id="togglePassword" aria-label="Mostrar senha"><i data-lucide="eye"></i></button>
+          </div>
+        </div>
+        <button type="submit" class="btn btn--dark btn--block">Entrar</button>
+        <p class="hint center">Demonstração: senha padrão <code>admin123</code></p>
+      </form>
+    </div>
+  </div>
+
+  <!-- Avaliação do cliente -->
+  <div class="modal" id="reviewModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="reviewTitle">
+    <div class="modal__backdrop" data-close></div>
+    <div class="modal__dialog modal__dialog--sm">
+      <button type="button" class="icon-btn modal__close" data-close aria-label="Fechar"><i data-lucide="x"></i></button>
+      <h2 id="reviewTitle" class="modal__title">Conte como foi sua experiência</h2>
+      <form id="reviewForm" novalidate>
+        <div class="field">
+          <label for="rvName">Seu nome</label>
+          <input type="text" id="rvName" name="name" maxlength="60" placeholder="Ex.: Mariana S." />
+        </div>
+        <div class="field">
+          <label for="rvService">Procedimento realizado</label>
+          <select id="rvService" name="service"></select>
+        </div>
+        <div class="field">
+          <span class="label">Nota</span>
+          <div class="rating-input" id="ratingInput" role="radiogroup" aria-label="Nota de 1 a 5"></div>
+          <input type="hidden" name="rating" value="5" />
+        </div>
+        <div class="field">
+          <label for="rvText">Depoimento</label>
+          <textarea id="rvText" name="text" rows="4" maxlength="400" placeholder="O que você achou do atendimento e do resultado?"></textarea>
+        </div>
+        <button type="submit" class="btn btn--gold btn--block">Enviar avaliação</button>
+        <p class="hint center">Sua avaliação será publicada após moderação da clínica.</p>
+      </form>
+    </div>
+  </div>
+
+  <!-- Confirmação de agendamento -->
+  <div class="modal" id="successModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="successTitle">
+    <div class="modal__backdrop" data-close></div>
+    <div class="modal__dialog modal__dialog--sm center">
+      <button type="button" class="icon-btn modal__close" data-close aria-label="Fechar"><i data-lucide="x"></i></button>
+      <div class="success__icon"><i data-lucide="check"></i></div>
+      <h2 id="successTitle" class="modal__title">Agendamento registrado!</h2>
+      <p class="muted" id="successText"></p>
+      <a class="btn btn--wa btn--block" id="successWaBtn" href="#" target="_blank" rel="noopener">Abrir WhatsApp novamente</a>
+    </div>
+  </div>
+
+  <!-- Confirmação genérica -->
+  <div class="modal" id="confirmModal" aria-hidden="true" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal__backdrop" data-close></div>
+    <div class="modal__dialog modal__dialog--sm">
+      <h2 id="confirmTitle" class="modal__title">Tem certeza?</h2>
+      <p class="muted" id="confirmMessage"></p>
+      <div class="modal__actions">
+        <button type="button" class="btn btn--ghost" id="confirmCancel">Cancelar</button>
+        <button type="button" class="btn btn--danger" id="confirmOk">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Formulário genérico do painel -->
+  <div class="modal modal--top" id="formModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="formModalTitle">
+    <div class="modal__backdrop" data-close></div>
+    <div class="modal__dialog">
+      <button type="button" class="icon-btn modal__close" data-close aria-label="Fechar"><i data-lucide="x"></i></button>
+      <h2 id="formModalTitle" class="modal__title">Formulário</h2>
+      <form id="formModalForm" novalidate>
+        <div id="formModalBody"></div>
+        <div class="modal__actions">
+          <button type="button" class="btn btn--ghost" data-close>Cancelar</button>
+          <button type="submit" class="btn btn--dark" id="formModalSubmit">Salvar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============================== PAINEL ADMIN ============================== -->
+  <div class="admin" id="admin" hidden>
+    <aside class="admin__sidebar" id="adminSidebar">
+      <div class="admin__brand">
+        <span class="brand__mark" data-bind="logoInitials">E</span>
+        <div><strong data-bind="clinicName">Clínica</strong><span>Painel administrativo</span></div>
+      </div>
+      <nav class="admin__nav" aria-label="Menu do painel">
+        <button type="button" class="admin__link is-active" data-panel="dashboard"><i data-lucide="layout-dashboard"></i> Dashboard &amp; Agenda</button>
+        <button type="button" class="admin__link" data-panel="services"><i data-lucide="list"></i> Serviços &amp; Preços</button>
+        <button type="button" class="admin__link" data-panel="coupons"><i data-lucide="ticket"></i> Cupons</button>
+        <button type="button" class="admin__link" data-panel="reviews"><i data-lucide="star"></i> Avaliações</button>
+        <button type="button" class="admin__link" data-panel="gallery"><i data-lucide="image"></i> Galeria</button>
+        <button type="button" class="admin__link" data-panel="settings"><i data-lucide="settings"></i> Configurações</button>
+      </nav>
+      <div class="admin__sidebar-footer">
+        <button type="button" class="admin__link" id="adminViewSite"><i data-lucide="external-link"></i> Ver site</button>
+        <button type="button" class="admin__link" id="adminLogout"><i data-lucide="log-out"></i> Sair</button>
+      </div>
+    </aside>
+    <div class="admin__main">
+      <header class="admin__topbar">
+        <button type="button" class="icon-btn admin__menu-btn" id="adminMenuBtn" aria-label="Abrir menu do painel"><i data-lucide="menu"></i></button>
+        <h1 class="admin__title" id="adminTitle">Dashboard &amp; Agenda</h1>
+        <span class="admin__date" id="adminToday"></span>
+      </header>
+      <div class="admin__content">
+        <section class="admin-panel is-active" id="panel-dashboard" data-title="Dashboard &amp; Agenda"></section>
+        <section class="admin-panel" id="panel-services" data-title="Serviços &amp; Preços"></section>
+        <section class="admin-panel" id="panel-coupons" data-title="Cupons de Desconto"></section>
+        <section class="admin-panel" id="panel-reviews" data-title="Avaliações"></section>
+        <section class="admin-panel" id="panel-gallery" data-title="Galeria"></section>
+        <section class="admin-panel" id="panel-settings" data-title="Configurações White-Label"></section>
+      </div>
+    </div>
+    <div class="admin__overlay" id="adminOverlay"></div>
+  </div>
+
+  <!-- Toasts -->
+  <div class="toasts" id="toasts" aria-live="polite" aria-atomic="false"></div>
+
+  <!-- Ícones (Lucide) — o app funciona mesmo se a CDN falhar -->
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
+  <!-- Camada de dados (pronta para trocar por chamadas HTTP) -->
+  <script src="services/api.js" defer></script>
+  <!-- Aplicação -->
+  <script src="app.js" defer></script>
+</body>
+</html>
