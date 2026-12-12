@@ -4,9 +4,9 @@ Aplicação web white-label para clínicas de estética: landing page, agendamen
 
 ## ▶️ Ver online
 
-Depois que o GitHub Pages for ativado, o site fica disponível em:
+Site online (GitHub Pages):
 
-`https://SEU-USUARIO.github.io/clinica-estetica/`
+**https://joaovdomingos889-collab.github.io/estetica/**
 
 ## 💻 Executar no computador
 
