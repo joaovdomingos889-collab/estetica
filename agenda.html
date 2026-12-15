@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Agenda | Painel administrativo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="agenda.css" />
+</head>
+<body class="ag-body">
+
+  <!-- Login -->
+  <main class="ag-login" id="agLogin" hidden>
+    <form class="ag-login__card" id="agLoginForm" novalidate>
+      <span class="brand__mark ag-login__mark" data-bind="logoInitials">MR</span>
+      <h1 class="modal__title center" data-bind="clinicName">Agenda</h1>
+      <p class="center muted">Agenda de atendimentos · acesso restrito à administração.</p>
+      <div class="field" id="agEmailField" hidden>
+        <label for="agEmail">E-mail</label>
+        <input type="email" id="agEmail" name="email" autocomplete="username" />
+      </div>
+      <div class="field">
+        <label for="agPwd">Senha do painel</label>
+        <input type="password" id="agPwd" name="password" autocomplete="current-password" required />
+        
+      </div>
+      <button type="submit" class="btn btn--dark btn--block"><i data-lucide="lock-open"></i> Entrar na agenda</button>
+      <a class="ag-login__back" href="index.html"><i data-lucide="arrow-left"></i> Voltar ao site</a>
+    </form>
+  </main>
+
+  <!-- Agenda -->
+  <div class="ag-app" id="agApp" hidden>
+    <header class="ag-header">
+      <div class="ag-header__brand">
+        <span class="brand__mark" data-bind="logoInitials">MR</span>
+        <div><strong data-bind="clinicName">Clínica</strong><span>Agenda de atendimentos</span></div>
+      </div>
+      <nav class="ag-header__nav">
+        <a class="btn btn--ghost btn--sm" href="index.html#admin"><i data-lucide="layout-dashboard"></i><span>Painel</span></a>
+        <a class="btn btn--ghost btn--sm" href="index.html"><i data-lucide="external-link"></i><span>Site</span></a>
+        <button type="button" class="btn btn--ghost btn--sm" id="agLogout"><i data-lucide="log-out"></i><span>Sair</span></button>
+      </nav>
+    </header>
+
+    <main class="ag-main">
+      <div class="ag-toolbar">
+        <div class="ag-nav">
+          <button type="button" class="icon-btn" id="agPrev" aria-label="Anterior"><i data-lucide="chevron-left"></i></button>
+          <button type="button" class="btn btn--ghost btn--sm" id="agToday">Hoje</button>
+          <button type="button" class="icon-btn" id="agNext" aria-label="Próximo"><i data-lucide="chevron-right"></i></button>
+          <label class="sr-only" for="agDate">Data</label>
+          <input type="date" id="agDate" class="ag-date" />
+          <h1 class="ag-title" id="agTitle"></h1>
+        </div>
+        <div class="ag-actions">
+          <div class="seg" id="agView" role="tablist" aria-label="Visualização">
+            <button type="button" data-view="day" role="tab">Dia</button>
+            <button type="button" data-view="week" role="tab">Semana</button>
+          </div>
+          <label class="sr-only" for="agService">Filtrar por serviço</label>
+          <select id="agService" class="ag-select"><option value="">Todos os serviços</option></select>
+          <button type="button" class="btn btn--gold btn--sm" id="agNew"><i data-lucide="plus"></i> Novo agendamento</button>
+        </div>
+      </div>
+
+      <div class="ag-summary" id="agSummary"></div>
+      <div id="agBoard" aria-live="polite"></div>
+    </main>
+  </div>
+
+  <!-- Modal: novo / editar agendamento -->
+  <div class="modal modal--top" id="agModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="agModalTitle">
+    <div class="modal__backdrop" data-close></div>
+    <div class="modal__dialog">
+      <button type="button" class="icon-btn modal__close" data-close aria-label="Fechar"><i data-lucide="x"></i></button>
+      <h2 id="agModalTitle" class="modal__title">Novo agendamento</h2>
+      <form id="agForm" novalidate>
+        <div class="form-grid">
+          <div class="field field--full"><label for="fService">Serviço / procedimento</label><select id="fService" name="serviceId"></select></div>
+          <div class="field"><label for="fDate">Dia</label><input type="date" id="fDate" name="date" /></div>
+          <div class="field"><label for="fTime">Horário</label><select id="fTime" name="time"></select></div>
+          <div class="field"><label for="fName">Nome da cliente</label><input id="fName" name="clientName" maxlength="60" autocomplete="off" list="agClients" placeholder="Digite para buscar nas suas clientes" /><datalist id="agClients"></datalist></div>
+          <div class="field"><label for="fPhone">WhatsApp (DDD + número)</label><input id="fPhone" name="phone" inputmode="tel" maxlength="16" placeholder="(11) 98765-4321" /></div>
+          <div class="field"><label for="fStatus">Status</label><select id="fStatus" name="status"></select></div>
+          <div class="field field--full"><label for="fNotes">Observações (interno)</label><input id="fNotes" name="notes" maxlength="120" placeholder="Ex.: primeira sessão, alergia a…" /></div>
+        </div>
+        <p class="hint" id="agFormHint"></p>
+        <div class="modal__actions">
+          <button type="button" class="btn btn--ghost ag-del" id="agDelete" hidden><i data-lucide="trash-2"></i> Excluir</button>
+          <button type="button" class="btn btn--outline" data-close>Cancelar</button>
+          <button type="submit" class="btn btn--dark" id="agSave">Salvar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toasts" id="agToasts" aria-live="polite"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js" defer></script>
+  <script src="services/config.js" defer></script>
+  <script src="services/api.js" defer></script>
+  <script src="agenda.js" defer></script>
+</body>
+</html>

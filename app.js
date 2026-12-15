@@ -10,7 +10,7 @@
      ====================================================================== */
   const $ = (sel, ctx = document) => ctx.querySelector(sel);
   const $$ = (sel, ctx = document) => Array.from(ctx.querySelectorAll(sel));
-  const { toISODate, parseISODate, addDays, todayISO, isValidISODate, isValidTime, toMin } = Api.utils;
+  const { toISODate, parseISODate, addDays, todayISO, isValidISODate, isValidTime, toMin, normalizePhone, phoneKey } = Api.utils;
   const CATEGORIES = Api.CATEGORIES;
   const STATUSES = Api.STATUSES;
   const WEEKDAYS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
@@ -303,21 +303,26 @@
     const list = activeServices().filter((s) => state.serviceFilter === 'all' || s.category === state.serviceFilter);
     $('#servicesGrid').innerHTML = list.length ? list.map((s, i) => `
       <article class="service-card" style="animation-delay:${Math.min(i, 8) * 0.06}s">
-        <div class="service-card__media">
+        <div class="service-card__media" data-details="${esc(s.id)}" role="button" tabindex="0" aria-label="Ver detalhes de ${esc(s.name)}">
           <img src="${esc(safeUrl(s.image))}" alt="${esc(s.name)}" loading="lazy" />
           <span class="service-card__cat">${esc(CATEGORIES[s.category] || s.category)}</span>
           ${badgeHtml(s, 'badge--float')}
         </div>
         <div class="service-card__body">
-          <h3 class="service-card__title">${esc(s.name)}</h3>
+          <h3 class="service-card__title"><button type="button" class="service-card__link" data-details="${esc(s.id)}">${esc(s.name)}</button></h3>
           <p class="service-card__desc">${esc(s.description)}</p>
           <div class="service-card__meta">
             <span class="service-card__duration"><i data-lucide="clock"></i> ${esc(s.duration)} min</span>
             ${priceHtml(s)}
           </div>
-          <button type="button" class="btn btn--outline btn--block" data-book="${esc(s.id)}">
-            <i data-lucide="calendar-check"></i> Agendar este serviço
-          </button>
+          <div class="service-card__actions">
+            <button type="button" class="btn btn--outline" data-details="${esc(s.id)}">
+              <i data-lucide="info"></i> Ver detalhes
+            </button>
+            <button type="button" class="btn btn--dark" data-book="${esc(s.id)}">
+              <i data-lucide="calendar-check"></i> Agendar
+            </button>
+          </div>
         </div>
       </article>`).join('')
       : `<div class="empty-state"><i data-lucide="sparkles"></i><p>Nenhum procedimento nesta categoria no momento.</p></div>`;
@@ -442,7 +447,7 @@
     const header = $('#siteHeader');
     const toggle = $('#navToggle');
     const menu = $('#mobileNav');
-    const onScroll = () => header.classList.toggle('is-scrolled', window.scrollY > 20);
+    const onScroll = () => header.classList.toggle('is-scrolled', window.scrollY > 20 || document.body.classList.contains('booking-only'));
     window.addEventListener('scroll', onScroll, { passive: true });
     onScroll();
 
@@ -506,13 +511,33 @@
       state.galleryFilter = chip.dataset.filter;
       renderGallery();
     });
-    /* "Agendar este serviço" (cards e destaques) */
+    /* "Agendar este serviço" (cards, destaques e janela de detalhes) */
     document.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-book]');
       if (!btn) return;
       e.preventDefault();
+      const modal = btn.closest('#serviceModal');
+      if (modal) closeModal(modal);
       preselectService(btn.dataset.book);
     });
+    /* Abrir a janela de detalhes do procedimento */
+    document.addEventListener('click', (e) => {
+      const el = e.target.closest('[data-details]');
+      if (!el) return;
+      e.preventDefault();
+      openServiceDetails(el.dataset.details);
+    });
+    document.addEventListener('keydown', (e) => {
+      const el = e.target.closest && e.target.closest('.service-card__media[data-details]');
+      if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openServiceDetails(el.dataset.details); }
+    });
+    /* Link direto: #procedimento-<id> */
+    const openFromHash = () => {
+      const m = location.hash.match(/^#procedimento-(.+)$/);
+      if (m) openServiceDetails(decodeURIComponent(m[1]));
+    };
+    window.addEventListener('hashchange', openFromHash);
+    setTimeout(openFromHash, 0);
     /* Lightbox */
     $('#galleryGrid').addEventListener('click', (e) => {
       const item = e.target.closest('.gallery-item');
@@ -582,6 +607,40 @@
     select.innerHTML = `<option value="">Selecione um procedimento…</option>${groups}`;
     if (current && selectedService()) select.value = current;
     else { booking.serviceId = ''; booking.time = ''; }
+  }
+
+  /* ---------- Aba (janela) de detalhes de cada procedimento ---------- */
+  function openServiceDetails(id) {
+    const s = state.services.find((x) => x.id === id && x.active);
+    if (!s) return;
+    const modal = $('#serviceModal');
+    $('#serviceModalBody').innerHTML = `
+      <div class="svc-detail__media">
+        <img src="${esc(safeUrl(s.image))}" alt="${esc(s.name)}" />
+        <span class="service-card__cat">${esc(CATEGORIES[s.category] || s.category)}</span>
+      </div>
+      <div class="svc-detail__body">
+        <h2 id="serviceModalTitle" class="modal__title">${esc(s.name)} ${badgeHtml(s)}</h2>
+        <p class="svc-detail__lead">${esc(s.description)}</p>
+        ${s.details ? `<p>${esc(s.details)}</p>` : ''}
+        ${(s.benefits || []).length ? `
+          <h3 class="svc-detail__subtitle">Benefícios</h3>
+          <ul class="svc-detail__benefits">${s.benefits.map((b) => `<li><i data-lucide="check-circle-2"></i> ${esc(b)}</li>`).join('')}</ul>` : ''}
+        <div class="svc-detail__facts">
+          <div><i data-lucide="clock"></i><span>Duração</span><strong>${esc(s.duration)} min</strong></div>
+          ${s.sessions ? `<div><i data-lucide="repeat"></i><span>Sessões</span><strong>${esc(s.sessions)}</strong></div>` : ''}
+          <div><i data-lucide="wallet"></i><span>Investimento</span><strong>${priceHtml(s)}</strong></div>
+        </div>
+        <p class="svc-detail__note muted">Todo procedimento começa com uma avaliação individual para montar o seu protocolo personalizado.</p>
+        <div class="modal__actions">
+          <button type="button" class="btn btn--outline" data-close>Voltar</button>
+          <button type="button" class="btn btn--gold" data-book="${esc(s.id)}"><i data-lucide="calendar-check"></i> Agendar este procedimento</button>
+        </div>
+      </div>`;
+    refreshIcons();
+    openModal(modal);
+    if (location.hash !== '#procedimento-' + s.id) history.replaceState(null, '', '#procedimento-' + s.id);
+    modal._onClose = () => { if (location.hash.startsWith('#procedimento-')) history.replaceState(null, '', '#servicos'); };
   }
 
   function preselectService(id) {
@@ -869,6 +928,10 @@
   const admin = { panel: 'dashboard', filter: { range: 'upcoming', date: '', status: '', q: '' }, reviewFilter: 'all' };
 
   function initAdmin() {
+    if (Api.auth.remote) {
+      $('#loginEmailField').hidden = false;
+      $('#loginHint').textContent = 'Entre com o e-mail e a senha da sua conta de administradora.';
+    }
     $('#openAdminBtn').addEventListener('click', () => {
       if (session.get(AUTH_KEY) === '1') showAdmin();
       else { $('#loginForm').reset(); clearErrors($('#loginForm')); openModal($('#loginModal')); }
@@ -888,9 +951,17 @@
       const form = e.currentTarget;
       clearErrors(form);
       const pwd = form.elements.password.value;
+      const email = Api.auth.remote ? form.elements.email.value.trim() : '';
+      if (Api.auth.remote && !email) { showErrors(form, { email: 'Digite seu e-mail.' }); return; }
       if (!pwd) { showErrors(form, { password: 'Digite a senha.' }); return; }
-      const ok = await Api.settings.checkPassword(pwd);
-      if (!ok) { showErrors(form, { password: 'Senha incorreta.' }); toast('Senha incorreta.', 'error'); return; }
+      const btn = form.querySelector('[type="submit"]');
+      btn.disabled = true;
+      let ok = false;
+      try { ok = await Api.settings.checkPassword(pwd, email); }
+      catch (err) { if (err && err.field) showErrors(form, { [err.field]: err.message }); toast(errorMessage(err), 'error'); return; }
+      finally { btn.disabled = false; }
+      if (!ok) { showErrors(form, { password: Api.auth.remote ? 'E-mail ou senha incorretos.' : 'Senha incorreta.' }); toast(Api.auth.remote ? 'E-mail ou senha incorretos.' : 'Senha incorreta.', 'error'); return; }
+      await renderSite();
       session.set(AUTH_KEY, '1');
       closeModal($('#loginModal'));
       showAdmin();
@@ -901,7 +972,7 @@
     $('#adminMenuBtn').addEventListener('click', () => toggleAdminSidebar(true));
     $('#adminOverlay').addEventListener('click', () => toggleAdminSidebar(false));
     $('#adminViewSite').addEventListener('click', hideAdmin);
-    $('#adminLogout').addEventListener('click', () => { session.del(AUTH_KEY); hideAdmin(); toast('Sessão encerrada.', 'info'); });
+    $('#adminLogout').addEventListener('click', async () => { session.del(AUTH_KEY); await Api.auth.logout(); hideAdmin(); await renderSite(); toast('Sessão encerrada.', 'info'); });
     $('#formModalForm').addEventListener('submit', onFormModalSubmit);
   }
 
@@ -933,7 +1004,7 @@
     $('#adminTitle').textContent = panel.dataset.title;
     toggleAdminSidebar(false);
     if (state.settings) applyColors(state.settings.colors); /* desfaz pré-visualização não salva */
-    const renderers = { dashboard: renderDashboard, services: renderServicesAdmin, coupons: renderCouponsAdmin, reviews: renderReviewsAdmin, gallery: renderGalleryAdmin, settings: renderSettingsAdmin };
+    const renderers = { clients: renderClientsAdmin, finance: renderFinanceAdmin, dashboard: renderDashboard, services: renderServicesAdmin, coupons: renderCouponsAdmin, reviews: renderReviewsAdmin, gallery: renderGalleryAdmin, settings: renderSettingsAdmin };
     renderers[name]().catch((e) => { console.warn(e); toast('Erro ao carregar o painel.', 'error'); });
     $('.admin__content').scrollTop = 0;
   }
@@ -1051,6 +1122,495 @@
   };
   const statCard = (icon, value, label) => `
     <div class="stat"><span class="stat__icon"><i data-lucide="${icon}"></i></span><span class="stat__value">${value}</span><span class="stat__label">${esc(label)}</span></div>`;
+
+  /* ---------- 8.0b Clientes (contatos + link de agendamento) ---------- */
+  const SOURCE_LABELS = { 'agendamento online': 'Agendou pelo link', importado: 'Importado', manual: 'Cadastro manual', admin: 'Agendado pela clínica' };
+
+  /** Link público de agendamento (o que a clínica envia para as clientes) */
+  function bookingLink() {
+    const local = /^(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(location.hostname) || location.protocol === 'file:';
+    const base = local
+      ? String((state.settings && state.settings.publicUrl) || 'https://joaovdomingos889-collab.github.io/estetica/')
+      : location.origin + location.pathname.replace(/[^/]*$/, '');
+    return { url: base.replace(/\/?$/, '/') + 'agendar.html', local };
+  }
+
+  /* ----- Leitura de contatos exportados do celular (.vcf) ou Google Contatos (.csv) ----- */
+  function decodeQP(str) {
+    const bytes = [];
+    const s = str.replace(/=\r?\n/g, '');
+    for (let i = 0; i < s.length; i++) {
+      if (s[i] === '=' && /^[0-9A-F]{2}$/i.test(s.substr(i + 1, 2))) { bytes.push(parseInt(s.substr(i + 1, 2), 16)); i += 2; }
+      else bytes.push(s.charCodeAt(i) & 0xff);
+    }
+    try { return new TextDecoder('utf-8').decode(new Uint8Array(bytes)); } catch (e) { return str; }
+  }
+  function parseVCF(text) {
+    const out = [];
+    const unfolded = text.replace(/\r\n/g, '\n').replace(/=\n/g, '=\n').replace(/\n[ \t]/g, '');
+    unfolded.split(/BEGIN:VCARD/i).slice(1).forEach((card) => {
+      let name = '', n = '';
+      const phones = [];
+      card.split('\n').forEach((line) => {
+        const idx = line.indexOf(':');
+        if (idx < 0) return;
+        const head = line.slice(0, idx), val = line.slice(idx + 1).trim();
+        const key = head.split(';')[0].toUpperCase().replace(/^ITEM\d+\./, '');
+        const value = /ENCODING=QUOTED-PRINTABLE/i.test(head) ? decodeQP(val) : val.replace(/\\,/g, ',').replace(/\\;/g, ';');
+        if (key === 'FN') name = value;
+        else if (key === 'N') n = value.split(';').slice(0, 3).reverse().filter(Boolean).join(' ').trim();
+        else if (key === 'TEL') phones.push({ v: value, mobile: /CELL|MOBILE|CEL/i.test(head) });
+      });
+      const ph = phones.find((p) => p.mobile && normalizePhone(p.v)) || phones.find((p) => normalizePhone(p.v));
+      out.push({ name: name || n, phone: ph ? ph.v : '' });
+    });
+    return out;
+  }
+  function parseCSVRows(text) {
+    const rows = []; let row = [], cell = '', q = false;
+    const sep = (text.split('\n')[0].match(/;/g) || []).length > (text.split('\n')[0].match(/,/g) || []).length ? ';' : ',';
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) { if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') q = false; else cell += c; }
+      else if (c === '"') q = true;
+      else if (c === sep) { row.push(cell); cell = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+      else cell += c;
+    }
+    if (cell || row.length) { row.push(cell); rows.push(row); }
+    return rows.filter((r) => r.some((x) => x.trim()));
+  }
+  function parseCSV(text) {
+    const rows = parseCSVRows(text.replace(/^﻿/, ''));
+    if (rows.length < 2) return [];
+    const h = rows[0].map((x) => x.trim().toLowerCase());
+    const find = (re) => h.findIndex((x) => re.test(x));
+    const iName = find(/^(name|nome|nome completo|display name)$/);
+    const iFirst = find(/^(first name|given name|primeiro nome|nome)$/);
+    const iMiddle = find(/^(middle name|additional name|nome do meio)$/);
+    const iLast = find(/^(last name|family name|sobrenome)$/);
+    const phoneCols = h.map((x, i) => (/(phone|telefone|celular|whatsapp|fone).*(value|valor)?$/.test(x) && !/(type|tipo|label)/.test(x) ? i : -1)).filter((i) => i >= 0);
+    if (!phoneCols.length) return [];
+    return rows.slice(1).map((r) => {
+      const name = (iName >= 0 && r[iName]) ? r[iName] : [iFirst, iMiddle, iLast].filter((i) => i >= 0).map((i) => r[i] || '').join(' ');
+      const phone = phoneCols.map((i) => r[i] || '').flatMap((v) => v.split(':::')).find((v) => normalizePhone(v)) || '';
+      return { name: name.trim(), phone };
+    });
+  }
+
+  async function renderClientsAdmin() {
+    const [clients, appts] = await Promise.all([Api.list('clients'), Api.list('appointments')]);
+    const today = todayISO();
+    const byKey = {};
+    appts.forEach((a) => { const k = phoneKey(a.phone); (byKey[k] = byKey[k] || []).push(a); });
+    const info = (c) => {
+      const list = (byKey[phoneKey(c.phone)] || []).filter((a) => a.status !== 'cancelado');
+      const past = list.filter((a) => a.date < today || a.status === 'concluido').sort((a, b) => b.date.localeCompare(a.date));
+      const next = list.filter((a) => a.date >= today && a.status !== 'concluido').sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+      return { count: list.length, last: past[0], next: next[0] };
+    };
+    const q = (admin.clientQuery || '').toLowerCase();
+    const qDigits = q.replace(/\D/g, '');
+    const filtered = clients
+      .filter((c) => !q || c.name.toLowerCase().includes(q) || (qDigits && c.phone.includes(qDigits)))
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+    const link = bookingLink();
+    const shareMsg = `Olá! Agende seu horário na ${state.settings.clinicName} por aqui: ${link.url}`;
+    const fromLink = clients.filter((c) => c.source === 'agendamento online').length;
+
+    const panel = $('#panel-clients');
+    panel.innerHTML = `
+      <div class="card cl-link">
+        <div class="cl-link__text">
+          <h2 class="card__title"><i data-lucide="link"></i> Link de agendamento para suas clientes</h2>
+          <p class="card__subtitle muted">Envie este link pelo WhatsApp, Instagram ou status. A cliente escolhe o procedimento, o dia e o horário e informa nome e telefone. O horário escolhido some para as outras pessoas, e ela entra automaticamente na sua lista de clientes.</p>
+          <div class="cl-link__box"><input type="text" id="bookLink" value="${esc(link.url)}" readonly aria-label="Link de agendamento" /></div>
+          ${link.local ? '<p class="hint"><i data-lucide="info"></i> Este é o endereço que o site terá depois de publicado no GitHub Pages. No seu computador, teste em <a href="agendar.html" target="_blank">agendar.html</a>.</p>' : ''}
+        </div>
+        <div class="cl-link__actions">
+          <button type="button" class="btn btn--dark btn--sm" id="copyLink"><i data-lucide="copy"></i> Copiar link</button>
+          <a class="btn btn--gold btn--sm" href="https://wa.me/?text=${encodeURIComponent(shareMsg)}" target="_blank" rel="noopener"><i data-lucide="message-circle"></i> Enviar pelo WhatsApp</a>
+          <a class="btn btn--ghost btn--sm" href="agendar.html" target="_blank"><i data-lucide="external-link"></i> Abrir página</a>
+        </div>
+      </div>
+
+      <div class="stats stats--fin">
+        ${statCard('users', clients.length, 'Clientes cadastradas')}
+        ${statCard('link', fromLink, 'Chegaram pelo link de agendamento')}
+        ${statCard('calendar-clock', clients.filter((c) => info(c).next).length, 'Com horário marcado')}
+        ${statCard('user-x', clients.filter((c) => !info(c).count).length, 'Nunca agendaram')}
+      </div>
+
+      <div class="card">
+        <div class="card__head">
+          <div><h2 class="card__title"><i data-lucide="contact"></i> Clientes (${clients.length})</h2><p class="card__subtitle muted">Quem agenda pelo link é salvo aqui automaticamente, sem duplicar o mesmo telefone.</p></div>
+          <div class="cl-head-actions">
+            <button type="button" class="btn btn--gold btn--sm" id="importClients"><i data-lucide="upload"></i> Importar contatos</button>
+            <button type="button" class="btn btn--outline btn--sm" id="newClient"><i data-lucide="user-plus"></i> Nova cliente</button>
+            <button type="button" class="btn btn--ghost btn--sm" id="exportClients" ${clients.length ? '' : 'disabled'}><i data-lucide="download"></i> Exportar CSV</button>
+          </div>
+        </div>
+        <div class="toolbar"><div class="field"><label for="clSearch">Buscar</label><input type="search" id="clSearch" placeholder="Nome ou telefone" value="${esc(admin.clientQuery || '')}" /></div></div>
+        <div class="table-wrap">
+          <table class="table table--responsive">
+            <thead><tr><th>Cliente</th><th>WhatsApp</th><th>Origem</th><th>Atendimentos</th><th>Próximo horário</th><th></th></tr></thead>
+            <tbody>
+              ${filtered.length ? filtered.slice(0, 500).map((c) => {
+                const i = info(c);
+                return `<tr>
+                  <td data-label="Cliente"><strong>${esc(c.name)}</strong>${c.notes ? `<br><small class="muted">${esc(c.notes)}</small>` : ''}</td>
+                  <td data-label="WhatsApp"><a class="cl-wa" href="${esc(waLink('55' + c.phone, `Olá, ${c.name.split(' ')[0]}! Aqui é da ${state.settings.clinicName}. 😊`))}" target="_blank" rel="noopener"><i data-lucide="message-circle"></i> ${esc(formatPhone(c.phone))}</a></td>
+                  <td data-label="Origem"><span class="badge badge--${c.source === 'agendamento online' ? 'success' : c.source === 'importado' ? 'info' : 'neutral'}">${esc(SOURCE_LABELS[c.source] || c.source)}</span></td>
+                  <td data-label="Atendimentos">${i.count}${i.last ? `<br><small class="muted">último: ${fmtDate(i.last.date)}</small>` : ''}</td>
+                  <td data-label="Próximo horário">${i.next ? `<a href="agenda.html?data=${esc(i.next.date)}">${fmtDate(i.next.date)} às ${esc(i.next.time)}</a><br><small class="muted">${esc(i.next.serviceName)}</small>` : '<span class="muted">—</span>'}</td>
+                  <td data-label=""><div class="actions">
+                    <a class="icon-action" href="agenda.html?nova=1&cliente=${esc(c.id)}" title="Agendar para esta cliente" aria-label="Agendar para ${esc(c.name)}"><i data-lucide="calendar-plus"></i></a>
+                    <button type="button" class="icon-action" data-edit-client="${esc(c.id)}" aria-label="Editar ${esc(c.name)}"><i data-lucide="pencil"></i></button>
+                    <button type="button" class="icon-action icon-action--danger" data-del-client="${esc(c.id)}" aria-label="Excluir ${esc(c.name)}"><i data-lucide="trash-2"></i></button>
+                  </div></td>
+                </tr>`;
+              }).join('') : `<tr><td colspan="6" data-label=""><div class="empty-state" style="width:100%">${clients.length ? 'Nenhuma cliente encontrada.' : 'Nenhuma cliente ainda. Importe seus contatos ou envie o link de agendamento.'}</div></td></tr>`}
+            </tbody>
+          </table>
+        </div>
+        ${filtered.length > 500 ? '<p class="hint">Mostrando as 500 primeiras. Use a busca para encontrar as demais.</p>' : ''}
+      </div>
+      <input type="file" id="clFile" accept=".vcf,.csv,text/vcard,text/csv" hidden />`;
+    refreshIcons();
+
+    $('#copyLink').addEventListener('click', async () => {
+      const input = $('#bookLink');
+      try { await navigator.clipboard.writeText(input.value); } catch (e) { input.select(); document.execCommand('copy'); }
+      toast('Link copiado! Cole no WhatsApp para enviar.');
+    });
+    $('#clSearch').addEventListener('input', debounce((e) => { admin.clientQuery = e.target.value.trim(); renderClientsAdmin().then(() => { const s = $('#clSearch'); s.focus(); s.setSelectionRange(s.value.length, s.value.length); }); }, 250));
+    $('#newClient').addEventListener('click', () => openClientForm(null));
+    $('#importClients').addEventListener('click', openImportHelp);
+    $('#exportClients').addEventListener('click', () => {
+      const rows = [['Nome', 'Telefone', 'E-mail', 'Origem', 'Observações', 'Cadastro']].concat(
+        clients.map((c) => [c.name, c.phone, c.email || '', SOURCE_LABELS[c.source] || c.source, c.notes || '', (c.createdAt || '').slice(0, 10)]));
+      const csv = '﻿' + rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\r\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      a.download = `clientes-${todayISO()}.csv`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    });
+    $('#clFile').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      const text = await file.text();
+      const list = /\.vcf$/i.test(file.name) || /BEGIN:VCARD/i.test(text) ? parseVCF(text) : parseCSV(text);
+      const valid = list.filter((c) => normalizePhone(c.phone));
+      if (!valid.length) { toast('Nenhum contato com telefone válido foi encontrado neste arquivo.', 'error'); return; }
+      const ok = await confirmDialog({
+        title: `Importar ${valid.length} contato(s)?`,
+        message: `Encontramos ${list.length} contato(s), ${valid.length} com telefone válido. Telefones que já estão na lista não serão duplicados.`,
+        confirmText: 'Importar'
+      });
+      if (!ok) return;
+      try {
+        const r = await Api.clients.importMany(valid, 'importado');
+        toast(`${r.added} cliente(s) adicionada(s)${r.updated ? `, ${r.updated} atualizada(s)` : ''}${r.same ? `, ${r.same} já existia(m)` : ''}.`);
+        renderClientsAdmin();
+      } catch (err) { toast(errorMessage(err), 'error'); }
+    });
+
+    panel.onclick = async (e) => {
+      const edit = e.target.closest('[data-edit-client]');
+      const del = e.target.closest('[data-del-client]');
+      if (edit) openClientForm(clients.find((c) => c.id === edit.dataset.editClient));
+      if (del) {
+        const c = clients.find((x) => x.id === del.dataset.delClient);
+        const ok = await confirmDialog({ title: 'Excluir cliente?', message: `${c.name} será removida da lista. Os agendamentos dela continuam na agenda.`, confirmText: 'Excluir' });
+        if (!ok) return;
+        try { await Api.remove('clients', c.id); toast('Cliente excluída.'); renderClientsAdmin(); }
+        catch (err) { toast(errorMessage(err), 'error'); }
+      }
+    };
+  }
+
+  function openImportHelp() {
+    openFormModal({
+      title: 'Importar contatos do celular',
+      submitText: 'Escolher arquivo',
+      body: `
+        <p>O WhatsApp não permite que sites leiam seus contatos diretamente. Mas os contatos do WhatsApp são os mesmos da agenda do celular, então dá para trazer todos de uma vez exportando um arquivo:</p>
+        <div class="cl-steps">
+          <div><h3><i data-lucide="smartphone"></i> Android</h3><ol><li>Abra o app <strong>Contatos</strong>.</li><li>Menu ou Configurações &rarr; <strong>Exportar</strong> (ou "Importar/exportar").</li><li>Salve o arquivo <strong>.vcf</strong> e envie para este computador (ou abra este painel no celular).</li></ol></div>
+          <div><h3><i data-lucide="apple"></i> iPhone</h3><ol><li>No computador, entre em <strong>icloud.com/contacts</strong>.</li><li>Selecione todos (Ctrl+A) &rarr; engrenagem &rarr; <strong>Exportar vCard</strong>.</li><li>Use o arquivo <strong>.vcf</strong> baixado.</li></ol></div>
+          <div><h3><i data-lucide="contact"></i> Google Contatos</h3><ol><li>Entre em <strong>contacts.google.com</strong>.</li><li>Clique em <strong>Exportar</strong> &rarr; "Google CSV" ou "vCard".</li><li>Use o arquivo baixado.</li></ol></div>
+        </div>
+        <p class="hint">São aceitos arquivos <strong>.vcf</strong> (vCard) e <strong>.csv</strong> (com colunas de nome e telefone). Só entram contatos com telefone brasileiro válido, e números repetidos não são duplicados.</p>`,
+      onOpen: () => refreshIcons(),
+      onSubmit: async () => { $('#clFile').click(); }
+    });
+  }
+
+  function openClientForm(c) {
+    const v = c || { name: '', phone: '', email: '', notes: '' };
+    openFormModal({
+      title: c ? 'Editar cliente' : 'Nova cliente',
+      body: `
+        <div class="form-grid">
+          <div class="field field--full"><label for="clName">Nome</label><input id="clName" name="name" maxlength="80" value="${esc(v.name)}" /></div>
+          <div class="field"><label for="clPhone">WhatsApp (DDD + número)</label><input id="clPhone" name="phone" inputmode="tel" maxlength="16" value="${esc(v.phone ? formatPhone(v.phone) : '')}" placeholder="(11) 98765-4321" /></div>
+          <div class="field"><label for="clEmail">E-mail (opcional)</label><input id="clEmail" name="email" type="email" maxlength="80" value="${esc(v.email || '')}" /></div>
+          <div class="field field--full"><label for="clNotes">Observações (interno)</label><input id="clNotes" name="notes" maxlength="160" value="${esc(v.notes || '')}" placeholder="Ex.: pele sensível, prefere horários de manhã" /></div>
+        </div>`,
+      onSubmit: async (form) => {
+        const el = form.elements;
+        const data = { name: el.name.value.trim(), phone: normalizePhone(el.phone.value), email: el.email.value.trim(), notes: el.notes.value.trim() };
+        const errors = {};
+        if (data.name.length < 2) errors.name = 'Informe o nome.';
+        if (!data.phone) errors.phone = 'Telefone inválido. Use DDD + número.';
+        if (!showErrors(form, errors)) return false;
+        const all = await Api.list('clients');
+        const dup = all.find((x) => phoneKey(x.phone) === phoneKey(data.phone) && (!c || x.id !== c.id));
+        if (dup) { showErrors(form, { phone: `Este telefone já é da cliente ${dup.name}.` }); return false; }
+        if (c) await Api.update('clients', c.id, data);
+        else await Api.create('clients', Object.assign({ source: 'manual', createdAt: new Date().toISOString(), lastBooking: '' }, data));
+        toast(c ? 'Cliente atualizada.' : 'Cliente cadastrada.');
+        renderClientsAdmin();
+      }
+    });
+  }
+
+  /* ---------- 8.0 Financeiro (somatória das agendas + despesas) ---------- */
+  const EXPENSE_CATEGORIES = {
+    aluguel: 'Aluguel', condominio: 'Condomínio / IPTU', energia: 'Energia', agua: 'Água', internet: 'Internet / Telefone',
+    produtos: 'Produtos e insumos', equipamentos: 'Equipamentos', salarios: 'Salários / Comissões', marketing: 'Marketing',
+    impostos: 'Impostos e taxas', cursos: 'Cursos e capacitação', manutencao: 'Manutenção / Limpeza', outros: 'Outros'
+  };
+  const MONTH_NAMES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  const shiftMonth = (ym, n) => { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+  const monthLabel = (ym, long) => {
+    const [y, m] = ym.split('-').map(Number);
+    return long ? new Date(y, m - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }) : `${MONTH_NAMES[m - 1]}/${String(y).slice(2)}`;
+  };
+  /** Despesa conta no mês se for do próprio mês, ou se for fixa (mensal) e começou até ele e não terminou antes */
+  const expenseInMonth = (e, ym) => e.recurring
+    ? e.date.slice(0, 7) <= ym && (!e.endMonth || e.endMonth >= ym)
+    : e.date.slice(0, 7) === ym;
+  const sum = (arr, fn) => arr.reduce((s, x) => s + (Number(fn(x)) || 0), 0);
+
+  function financeMonth(appts, expenses, ym) {
+    const inMonth = appts.filter((a) => a.date.startsWith(ym));
+    const done = inMonth.filter((a) => a.status === 'concluido');
+    const open = inMonth.filter((a) => a.status === 'pendente' || a.status === 'confirmado');
+    const exp = expenses.filter((e) => expenseInMonth(e, ym));
+    const revenue = sum(done, (a) => a.finalPrice);
+    const costs = sum(exp, (e) => e.amount);
+    return {
+      ym, done, open, exp, revenue, costs,
+      forecast: sum(open, (a) => a.finalPrice),
+      discounts: sum(done, (a) => a.discount),
+      canceled: inMonth.filter((a) => a.status === 'cancelado').length,
+      profit: revenue - costs,
+      ticket: done.length ? revenue / done.length : 0
+    };
+  }
+
+  async function renderFinanceAdmin() {
+    const [appts, expenses] = await Promise.all([Api.list('appointments'), Api.list('expenses')]);
+    if (!admin.financeMonth) admin.financeMonth = todayISO().slice(0, 7);
+    const ym = admin.financeMonth;
+    const cur = financeMonth(appts, expenses, ym);
+    const months = Array.from({ length: 6 }, (_, i) => financeMonth(appts, expenses, shiftMonth(ym, i - 5)));
+    const year = ym.slice(0, 4);
+    const yearMonths = Array.from({ length: 12 }, (_, i) => financeMonth(appts, expenses, `${year}-${String(i + 1).padStart(2, '0')}`));
+    const yRevenue = sum(yearMonths, (m) => m.revenue), yCosts = sum(yearMonths, (m) => m.costs);
+
+    /* Receita por procedimento (realizado no mês) */
+    const byService = {};
+    cur.done.forEach((a) => {
+      const k = a.serviceName || 'Outro';
+      byService[k] = byService[k] || { name: k, qty: 0, total: 0 };
+      byService[k].qty += 1; byService[k].total += Number(a.finalPrice) || 0;
+    });
+    const svcRows = Object.values(byService).sort((a, b) => b.total - a.total);
+    /* Despesas por categoria */
+    const byCat = {};
+    cur.exp.forEach((e) => { byCat[e.category] = (byCat[e.category] || 0) + Number(e.amount || 0); });
+    const catRows = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+
+    const maxBar = Math.max(1, ...months.map((m) => Math.max(m.revenue, m.costs)));
+    const pct = (v, t) => (t ? Math.round((v / t) * 100) : 0);
+    const margin = cur.revenue ? Math.round((cur.profit / cur.revenue) * 100) : 0;
+
+    const panel = $('#panel-finance');
+    panel.innerHTML = `
+      <div class="fin-toolbar">
+        <div class="fin-month">
+          <button type="button" class="icon-btn" id="finPrev" aria-label="Mês anterior"><i data-lucide="chevron-left"></i></button>
+          <label class="sr-only" for="finMonth">Mês</label>
+          <input type="month" id="finMonth" value="${esc(ym)}" />
+          <button type="button" class="icon-btn" id="finNext" aria-label="Próximo mês"><i data-lucide="chevron-right"></i></button>
+          <button type="button" class="btn btn--ghost btn--sm" id="finToday">Mês atual</button>
+        </div>
+        <button type="button" class="btn btn--gold btn--sm" id="newExpense"><i data-lucide="plus"></i> Nova despesa</button>
+      </div>
+
+      <div class="stats stats--fin">
+        ${statCard('wallet', money(cur.revenue), `Faturamento realizado · ${cur.done.length} atendimento(s)`)}
+        ${statCard('trending-up', money(cur.forecast), `A receber (agendados) · ${cur.open.length}`)}
+        ${statCard('receipt', money(cur.costs), `Despesas do mês · ${cur.exp.length} lançamento(s)`)}
+        <div class="stat stat--${cur.profit >= 0 ? 'pos' : 'neg'}"><span class="stat__icon"><i data-lucide="${cur.profit >= 0 ? 'piggy-bank' : 'alert-triangle'}"></i></span><span class="stat__value">${money(cur.profit)}</span><span class="stat__label">${cur.profit >= 0 ? 'Lucro' : 'Prejuízo'} do mês${cur.revenue && cur.profit >= 0 ? ` · margem ${margin}%` : ''}</span></div>
+      </div>
+
+      <div class="fin-mini">
+        <div><span>Ticket médio</span><strong>${money(cur.ticket)}</strong></div>
+        <div><span>Descontos (cupons)</span><strong>${money(cur.discounts)}</strong></div>
+        <div><span>Cancelamentos</span><strong>${cur.canceled}</strong></div>
+        <div><span>Previsão do mês (realizado + agendado − despesas)</span><strong>${money(cur.revenue + cur.forecast - cur.costs)}</strong></div>
+        <div><span>Acumulado ${esc(year)}: faturamento</span><strong>${money(yRevenue)}</strong></div>
+        <div><span>Acumulado ${esc(year)}: lucro</span><strong>${money(yRevenue - yCosts)}</strong></div>
+      </div>
+
+      <div class="card">
+        <div class="card__head">
+          <div><h2 class="card__title"><i data-lucide="bar-chart-3"></i> Faturamento x despesas</h2><p class="card__subtitle muted">Últimos 6 meses até ${esc(monthLabel(ym, true))}. Passe o mouse nas barras para ver os valores.</p></div>
+          <div class="fin-legend" aria-hidden="true"><span><i class="fin-dot fin-dot--rev"></i> Faturamento</span><span><i class="fin-dot fin-dot--exp"></i> Despesas</span></div>
+        </div>
+        <div class="fin-chart" role="img" aria-label="Gráfico de faturamento e despesas dos últimos 6 meses; os valores estão na tabela abaixo">
+          ${months.map((m) => `
+            <div class="fin-chart__col${m.ym === ym ? ' is-current' : ''}" tabindex="0" data-tip="${esc(`${monthLabel(m.ym, true)}\nFaturamento: ${money(m.revenue)}\nDespesas: ${money(m.costs)}\n${m.profit >= 0 ? 'Lucro' : 'Prejuízo'}: ${money(m.profit)}`)}">
+              <div class="fin-chart__bars">
+                <span class="fin-bar fin-bar--rev" style="height:${(m.revenue / maxBar) * 100}%"></span>
+                <span class="fin-bar fin-bar--exp" style="height:${(m.costs / maxBar) * 100}%"></span>
+              </div>
+              <span class="fin-chart__label">${esc(monthLabel(m.ym))}</span>
+              <div class="fin-tip" role="tooltip"></div>
+            </div>`).join('')}
+        </div>
+        <details class="fin-table-toggle">
+          <summary>Ver em tabela</summary>
+          <div class="table-wrap"><table class="table table--responsive">
+            <thead><tr><th>Mês</th><th>Faturamento</th><th>Despesas</th><th>Resultado</th></tr></thead>
+            <tbody>${months.map((m) => `<tr><td data-label="Mês">${esc(monthLabel(m.ym, true))}</td><td data-label="Faturamento">${money(m.revenue)}</td><td data-label="Despesas">${money(m.costs)}</td><td data-label="Resultado" class="${m.profit >= 0 ? 'fin-pos' : 'fin-neg'}">${money(m.profit)}</td></tr>`).join('')}</tbody>
+          </table></div>
+        </details>
+      </div>
+
+      <div class="admin-grid admin-grid--fin">
+        <div class="card">
+          <div class="card__head"><div><h2 class="card__title"><i data-lucide="sparkles"></i> Faturamento por procedimento</h2><p class="card__subtitle muted">Atendimentos concluídos em ${esc(monthLabel(ym, true))}.</p></div></div>
+          ${svcRows.length ? `<ul class="fin-rank">${svcRows.map((r) => `
+            <li>
+              <div class="fin-rank__top"><span>${esc(r.name)} <small class="muted">· ${r.qty}x</small></span><strong>${money(r.total)}</strong></div>
+              <div class="fin-rank__track"><span style="width:${pct(r.total, cur.revenue)}%"></span></div>
+            </li>`).join('')}</ul>` : '<div class="empty-state">Nenhum atendimento concluído neste mês. Marque os agendamentos como <strong>Concluído</strong> na aba Dashboard &amp; Agenda para somarem aqui.</div>'}
+        </div>
+        <div class="card">
+          <div class="card__head"><div><h2 class="card__title"><i data-lucide="pie-chart"></i> Despesas por categoria</h2><p class="card__subtitle muted">${esc(monthLabel(ym, true))}</p></div></div>
+          ${catRows.length ? `<ul class="fin-rank fin-rank--exp">${catRows.map(([k, v]) => `
+            <li>
+              <div class="fin-rank__top"><span>${esc(EXPENSE_CATEGORIES[k] || k)}</span><strong>${money(v)} <small class="muted">${pct(v, cur.costs)}%</small></strong></div>
+              <div class="fin-rank__track"><span style="width:${pct(v, cur.costs)}%"></span></div>
+            </li>`).join('')}</ul>` : '<div class="empty-state">Nenhuma despesa lançada neste mês.</div>'}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card__head">
+          <div><h2 class="card__title"><i data-lucide="receipt"></i> Despesas de ${esc(monthLabel(ym, true))}</h2><p class="card__subtitle muted">Despesas <strong>fixas</strong> (aluguel, internet…) se repetem todo mês automaticamente.</p></div>
+          <button type="button" class="btn btn--outline btn--sm" id="newExpense2"><i data-lucide="plus"></i> Adicionar</button>
+        </div>
+        <div class="table-wrap">
+          <table class="table table--responsive">
+            <thead><tr><th>Descrição</th><th>Categoria</th><th>Data</th><th>Tipo</th><th>Valor</th><th></th></tr></thead>
+            <tbody>
+              ${cur.exp.length ? cur.exp.slice().sort((a, b) => b.amount - a.amount).map((e) => `<tr>
+                <td data-label="Descrição"><strong>${esc(e.description || EXPENSE_CATEGORIES[e.category] || 'Despesa')}</strong></td>
+                <td data-label="Categoria">${esc(EXPENSE_CATEGORIES[e.category] || e.category)}</td>
+                <td data-label="Data">${e.recurring ? `Todo dia ${esc(e.date.slice(8, 10))}` : fmtDate(e.date)}</td>
+                <td data-label="Tipo">${e.recurring ? '<span class="badge badge--info"><i data-lucide="repeat"></i> Fixa mensal</span>' : '<span class="badge badge--neutral">Avulsa</span>'}</td>
+                <td data-label="Valor"><strong>${money(e.amount)}</strong></td>
+                <td data-label=""><div class="actions">
+                  <button type="button" class="icon-action" data-edit-exp="${esc(e.id)}" aria-label="Editar despesa"><i data-lucide="pencil"></i></button>
+                  <button type="button" class="icon-action icon-action--danger" data-del-exp="${esc(e.id)}" aria-label="Excluir despesa"><i data-lucide="trash-2"></i></button>
+                </div></td>
+              </tr>`).join('') : '<tr><td colspan="6" data-label=""><div class="empty-state" style="width:100%">Nenhuma despesa neste mês. Clique em <strong>Nova despesa</strong> para lançar aluguel, produtos, contas etc.</div></td></tr>'}
+            </tbody>
+            ${cur.exp.length ? `<tfoot><tr><td colspan="4" data-label=""><strong>Total</strong></td><td data-label="Total"><strong>${money(cur.costs)}</strong></td><td data-label=""></td></tr></tfoot>` : ''}
+          </table>
+        </div>
+      </div>`;
+    refreshIcons();
+
+    const go = (m) => { if (/^\d{4}-\d{2}$/.test(m)) { admin.financeMonth = m; renderFinanceAdmin(); } };
+    $('#finPrev').addEventListener('click', () => go(shiftMonth(ym, -1)));
+    $('#finNext').addEventListener('click', () => go(shiftMonth(ym, 1)));
+    $('#finToday').addEventListener('click', () => go(todayISO().slice(0, 7)));
+    $('#finMonth').addEventListener('change', (e) => go(e.target.value));
+    $('#newExpense').addEventListener('click', () => openExpenseForm(null));
+    $('#newExpense2').addEventListener('click', () => openExpenseForm(null));
+
+    /* Tooltip do gráfico */
+    $$('.fin-chart__col', panel).forEach((col) => {
+      const tip = $('.fin-tip', col);
+      const show = () => { tip.textContent = col.dataset.tip; col.classList.add('is-hover'); };
+      const hide = () => col.classList.remove('is-hover');
+      col.addEventListener('mouseenter', show); col.addEventListener('focus', show);
+      col.addEventListener('mouseleave', hide); col.addEventListener('blur', hide);
+    });
+
+    panel.onclick = async (e) => {
+      const edit = e.target.closest('[data-edit-exp]');
+      const del = e.target.closest('[data-del-exp]');
+      if (edit) openExpenseForm(expenses.find((x) => x.id === edit.dataset.editExp));
+      if (del) {
+        const x = expenses.find((y) => y.id === del.dataset.delExp);
+        const ok = await confirmDialog({
+          title: 'Excluir despesa?',
+          message: x.recurring ? `"${x.description || 'Despesa'}" é fixa: será removida de todos os meses.` : `"${x.description || 'Despesa'}" será removida.`,
+          confirmText: 'Excluir'
+        });
+        if (!ok) return;
+        try { await Api.remove('expenses', x.id); toast('Despesa excluída.'); renderFinanceAdmin(); }
+        catch (err) { toast(errorMessage(err), 'error'); }
+      }
+    };
+  }
+
+  function openExpenseForm(x) {
+    const ym = admin.financeMonth || todayISO().slice(0, 7);
+    const defDate = todayISO().startsWith(ym) ? todayISO() : `${ym}-05`;
+    const v = x || { description: '', category: 'aluguel', amount: '', date: defDate, recurring: true, endMonth: '' };
+    openFormModal({
+      title: x ? 'Editar despesa' : 'Nova despesa',
+      submitText: x ? 'Salvar' : 'Adicionar despesa',
+      body: `
+        <div class="form-grid">
+          <div class="field"><label for="exCat">Categoria</label><select id="exCat" name="category">${Object.entries(EXPENSE_CATEGORIES).map(([k, l]) => `<option value="${k}" ${v.category === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+          <div class="field"><label for="exAmount">Valor (R$)</label><input id="exAmount" name="amount" inputmode="decimal" placeholder="Ex.: 1.500,00" value="${v.amount !== '' ? esc(String(v.amount).replace('.', ',')) : ''}" /></div>
+          <div class="field field--full"><label for="exDesc">Descrição</label><input id="exDesc" name="description" maxlength="60" placeholder="Ex.: Aluguel da sala, Compra de ácido hialurônico" value="${esc(v.description || '')}" /></div>
+          <div class="field"><label for="exDate">Data (vencimento/pagamento)</label><input id="exDate" name="date" type="date" value="${esc(v.date)}" /></div>
+          <div class="field" style="justify-content:flex-end">${switchHtml('recurring', v.recurring, 'Despesa fixa (repete todo mês)')}</div>
+          <div class="field field--full" id="exEndWrap" ${v.recurring ? '' : 'hidden'}><label for="exEnd">Repetir até (opcional)</label><input id="exEnd" name="endMonth" type="month" value="${esc(v.endMonth || '')}" /><small class="hint">Deixe em branco para repetir sem data de término.</small></div>
+        </div>`,
+      onOpen: (form) => {
+        const sw = form.elements.recurring;
+        sw.addEventListener('change', () => { $('#exEndWrap').hidden = !sw.checked; });
+      },
+      onSubmit: async (form) => {
+        const el = form.elements;
+        const data = {
+          category: el.category.value, description: el.description.value.trim(), amount: parseMoney(el.amount.value),
+          date: el.date.value, recurring: el.recurring.checked, endMonth: el.recurring.checked ? el.endMonth.value : ''
+        };
+        const errors = {};
+        if (!(data.amount > 0)) errors.amount = 'Informe um valor maior que zero.';
+        if (!isValidISODate(data.date)) errors.date = 'Informe uma data válida.';
+        if (data.endMonth && data.endMonth < data.date.slice(0, 7)) errors.endMonth = 'Deve ser igual ou depois do mês de início.';
+        if (!showErrors(form, errors)) return false;
+        if (x) await Api.update('expenses', x.id, data); else await Api.create('expenses', data);
+        toast(x ? 'Despesa atualizada.' : 'Despesa adicionada.');
+        renderFinanceAdmin();
+      }
+    });
+  }
 
   /* ---------- 8.1 Dashboard & Agenda ---------- */
   async function renderDashboard() {
@@ -1801,8 +2361,9 @@
         },
         colors
       };
-      if (pwd) patch.adminPassword = pwd;
+      if (pwd && !Api.auth.remote) patch.adminPassword = pwd;
       try {
+        if (pwd && Api.auth.remote) await Api.auth.changePassword(pwd);
         const saved = await Api.settings.update(patch);
         state.settings = saved;
         applyBranding(saved);
@@ -1819,12 +2380,22 @@
   async function init() {
     try {
       await Api.init();
+      /* Link de agendamento para clientes (agendar.html → index.html?agendar=1) */
+      if (new URLSearchParams(location.search).has('agendar')) {
+        document.body.classList.add('booking-only');
+        $('#siteHeader').classList.add('is-scrolled');
+      }
       initHeader();
       initSiteInteractions();
       initBooking();
       initReviewForm();
       initAdmin();
       await renderSite();
+      /* Vindo da página de agenda (index.html#admin) já logada: abre o painel */
+      if (location.hash === '#admin') {
+        history.replaceState(null, '', location.pathname);
+        if (session.get(AUTH_KEY) === '1') showAdmin(); else $('#openAdminBtn').click();
+      }
       /* Caso o Lucide termine de carregar depois */
       window.addEventListener('load', refreshIcons);
     } catch (e) {

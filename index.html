@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Clínica de Estética</title>
-  <meta name="description" content="Clínica de estética completa: tratamentos faciais, corporais, sobrancelhas, cílios e depilação. Agende online." />
+  <meta name="description" content="Estética Meu Realce: limpeza de pele, botox, preenchimento labial, bioestimuladores, fios de PDO, depilação a laser, drenagem e muito mais. Agende online." />
   <meta name="theme-color" content="#FAF6F3" />
 
   <!-- Fontes: Cormorant Garamond (títulos) + Plus Jakarta Sans (texto) -->
@@ -376,6 +376,15 @@
     <button type="button" class="icon-btn lightbox__close" data-close aria-label="Fechar"><i data-lucide="x"></i></button>
   </div>
 
+  <!-- Detalhes do procedimento -->
+  <div class="modal modal--top" id="serviceModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="serviceModalTitle">
+    <div class="modal__backdrop" data-close></div>
+    <div class="modal__dialog svc-detail">
+      <button type="button" class="icon-btn modal__close" data-close aria-label="Fechar"><i data-lucide="x"></i></button>
+      <div id="serviceModalBody"></div>
+    </div>
+  </div>
+
   <!-- Login admin -->
   <div class="modal" id="loginModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
     <div class="modal__backdrop" data-close></div>
@@ -385,6 +394,10 @@
       <h2 id="loginTitle" class="modal__title center">Painel administrativo</h2>
       <p class="center muted">Acesso restrito à equipe da clínica.</p>
       <form id="loginForm" novalidate>
+        <div class="field" id="loginEmailField" hidden>
+          <label for="loginEmail">E-mail</label>
+          <input type="email" id="loginEmail" name="email" autocomplete="username" placeholder="seu@email.com" />
+        </div>
         <div class="field">
           <label for="loginPassword">Senha</label>
           <div class="input-group">
@@ -393,7 +406,7 @@
           </div>
         </div>
         <button type="submit" class="btn btn--dark btn--block">Entrar</button>
-        <p class="hint center">Demonstração: senha padrão <code>admin123</code></p>
+        <p class="hint center" id="loginHint">Demonstração: senha padrão <code>admin123</code></p>
       </form>
     </div>
   </div>
@@ -478,6 +491,9 @@
       </div>
       <nav class="admin__nav" aria-label="Menu do painel">
         <button type="button" class="admin__link is-active" data-panel="dashboard"><i data-lucide="layout-dashboard"></i> Dashboard &amp; Agenda</button>
+        <button type="button" class="admin__link" data-panel="clients"><i data-lucide="users"></i> Clientes &amp; link de agendamento</button>
+        <a class="admin__link" href="agenda.html"><i data-lucide="calendar-days"></i> Agenda (dia e semana)</a>
+        <button type="button" class="admin__link" data-panel="finance"><i data-lucide="line-chart"></i> Financeiro</button>
         <button type="button" class="admin__link" data-panel="services"><i data-lucide="list"></i> Serviços &amp; Preços</button>
         <button type="button" class="admin__link" data-panel="coupons"><i data-lucide="ticket"></i> Cupons</button>
         <button type="button" class="admin__link" data-panel="reviews"><i data-lucide="star"></i> Avaliações</button>
@@ -497,6 +513,8 @@
       </header>
       <div class="admin__content">
         <section class="admin-panel is-active" id="panel-dashboard" data-title="Dashboard &amp; Agenda"></section>
+        <section class="admin-panel" id="panel-clients" data-title="Clientes &amp; link de agendamento"></section>
+        <section class="admin-panel" id="panel-finance" data-title="Financeiro: faturamento e despesas"></section>
         <section class="admin-panel" id="panel-services" data-title="Serviços &amp; Preços"></section>
         <section class="admin-panel" id="panel-coupons" data-title="Cupons de Desconto"></section>
         <section class="admin-panel" id="panel-reviews" data-title="Avaliações"></section>
@@ -513,6 +531,8 @@
   <!-- Ícones (Lucide) — o app funciona mesmo se a CDN falhar -->
   <script src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
   <!-- Camada de dados (pronta para trocar por chamadas HTTP) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js" defer></script>
+  <script src="services/config.js" defer></script>
   <script src="services/api.js" defer></script>
   <!-- Aplicação -->
   <script src="app.js" defer></script>
