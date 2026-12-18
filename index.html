@@ -13,6 +13,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="agenda.css" />
 </head>
 <body>
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
@@ -105,7 +106,17 @@
           <h2 class="section__title">Tratamentos pensados para você</h2>
           <p class="section__lead">Do rosto ao corpo, cada protocolo é adaptado à sua pele, ao seu momento e aos seus objetivos.</p>
         </header>
+        <div class="svc-search reveal">
+          <div class="svc-search__box">
+            <i data-lucide="search" aria-hidden="true"></i>
+            <label class="sr-only" for="serviceSearch">Buscar procedimento</label>
+            <input type="search" id="serviceSearch" placeholder="O que você quer tratar? Ex.: rugas, manchas, botox, depilação…" autocomplete="off" enterkeyhint="search" />
+            <button type="button" class="icon-btn icon-btn--sm" id="serviceSearchClearX" aria-label="Limpar busca" hidden><i data-lucide="x"></i></button>
+          </div>
+          <div class="svc-goals" id="serviceGoals" aria-label="Buscar por objetivo"></div>
+        </div>
         <div class="chips" id="serviceFilters" role="tablist" aria-label="Filtrar serviços por categoria"></div>
+        <div class="svc-meta" id="serviceSearchMeta" aria-live="polite"></div>
         <div class="services-grid" id="servicesGrid" aria-live="polite"></div>
       </div>
     </section>
@@ -385,6 +396,32 @@
     </div>
   </div>
 
+  <!-- Modal: novo / editar agendamento -->
+  <div class="modal modal--top" id="agModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="agModalTitle">
+    <div class="modal__backdrop" data-close></div>
+    <div class="modal__dialog">
+      <button type="button" class="icon-btn modal__close" data-close aria-label="Fechar"><i data-lucide="x"></i></button>
+      <h2 id="agModalTitle" class="modal__title">Novo agendamento</h2>
+      <form id="agForm" novalidate>
+        <div class="form-grid">
+          <div class="field field--full"><label for="agfService">Serviço / procedimento</label><select id="agfService" name="serviceId"></select></div>
+          <div class="field"><label for="agfDate">Dia</label><input type="date" id="agfDate" name="date" /></div>
+          <div class="field"><label for="agfTime">Horário</label><select id="agfTime" name="time"></select></div>
+          <div class="field"><label for="agfName">Nome da cliente</label><input id="agfName" name="clientName" maxlength="60" autocomplete="off" list="agClients" placeholder="Digite para buscar nas suas clientes" /><datalist id="agClients"></datalist></div>
+          <div class="field"><label for="agfPhone">WhatsApp (DDD + número)</label><input id="agfPhone" name="phone" inputmode="tel" maxlength="16" placeholder="(11) 98765-4321" /></div>
+          <div class="field"><label for="agfStatus">Status</label><select id="agfStatus" name="status"></select></div>
+          <div class="field field--full"><label for="agfNotes">Observações (interno)</label><input id="agfNotes" name="notes" maxlength="120" placeholder="Ex.: primeira sessão, alergia a…" /></div>
+        </div>
+        <p class="hint" id="agFormHint"></p>
+        <div class="modal__actions">
+          <button type="button" class="btn btn--ghost ag-del" id="agDelete" hidden><i data-lucide="trash-2"></i> Excluir</button>
+          <button type="button" class="btn btn--outline" data-close>Cancelar</button>
+          <button type="submit" class="btn btn--dark" id="agSave">Salvar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Login admin -->
   <div class="modal" id="loginModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
     <div class="modal__backdrop" data-close></div>
@@ -490,9 +527,10 @@
         <div><strong data-bind="clinicName">Clínica</strong><span>Painel administrativo</span></div>
       </div>
       <nav class="admin__nav" aria-label="Menu do painel">
-        <button type="button" class="admin__link is-active" data-panel="dashboard"><i data-lucide="layout-dashboard"></i> Dashboard &amp; Agenda</button>
+        <button type="button" class="admin__link is-active" data-panel="dashboard"><i data-lucide="layout-dashboard"></i> Dashboard</button>
+        <button type="button" class="admin__link" data-panel="crm"><i data-lucide="heart-handshake"></i> Relacionamento <span class="crm-badge" id="crmBadge" hidden></span></button>
         <button type="button" class="admin__link" data-panel="clients"><i data-lucide="users"></i> Clientes &amp; link de agendamento</button>
-        <a class="admin__link" href="agenda.html"><i data-lucide="calendar-days"></i> Agenda (dia e semana)</a>
+        <button type="button" class="admin__link" data-panel="agenda"><i data-lucide="calendar-days"></i> Agenda (dia e semana)</button>
         <button type="button" class="admin__link" data-panel="finance"><i data-lucide="line-chart"></i> Financeiro</button>
         <button type="button" class="admin__link" data-panel="services"><i data-lucide="list"></i> Serviços &amp; Preços</button>
         <button type="button" class="admin__link" data-panel="coupons"><i data-lucide="ticket"></i> Cupons</button>
@@ -512,8 +550,33 @@
         <span class="admin__date" id="adminToday"></span>
       </header>
       <div class="admin__content">
-        <section class="admin-panel is-active" id="panel-dashboard" data-title="Dashboard &amp; Agenda"></section>
+        <section class="admin-panel is-active" id="panel-dashboard" data-title="Dashboard"></section>
+        <section class="admin-panel" id="panel-crm" data-title="Relacionamento com clientes"></section>
         <section class="admin-panel" id="panel-clients" data-title="Clientes &amp; link de agendamento"></section>
+        <section class="admin-panel" id="panel-agenda" data-title="Agenda de atendimentos">
+      <div class="ag-toolbar">
+        <div class="ag-nav">
+          <button type="button" class="icon-btn" id="agPrev" aria-label="Anterior"><i data-lucide="chevron-left"></i></button>
+          <button type="button" class="btn btn--ghost btn--sm" id="agToday">Hoje</button>
+          <button type="button" class="icon-btn" id="agNext" aria-label="Próximo"><i data-lucide="chevron-right"></i></button>
+          <label class="sr-only" for="agDate">Data</label>
+          <input type="date" id="agDate" class="ag-date" />
+          <h1 class="ag-title" id="agTitle"></h1>
+        </div>
+        <div class="ag-actions">
+          <div class="seg" id="agView" role="tablist" aria-label="Visualização">
+            <button type="button" data-view="day" role="tab">Dia</button>
+            <button type="button" data-view="week" role="tab">Semana</button>
+          </div>
+          <label class="sr-only" for="agService">Filtrar por serviço</label>
+          <select id="agService" class="ag-select"><option value="">Todos os serviços</option></select>
+          <button type="button" class="btn btn--gold btn--sm" id="agNew"><i data-lucide="plus"></i> Novo agendamento</button>
+        </div>
+      </div>
+
+      <div class="ag-summary" id="agSummary"></div>
+      <div id="agBoard" aria-live="polite"></div>
+        </section>
         <section class="admin-panel" id="panel-finance" data-title="Financeiro: faturamento e despesas"></section>
         <section class="admin-panel" id="panel-services" data-title="Serviços &amp; Preços"></section>
         <section class="admin-panel" id="panel-coupons" data-title="Cupons de Desconto"></section>
@@ -536,5 +599,6 @@
   <script src="services/api.js" defer></script>
   <!-- Aplicação -->
   <script src="app.js" defer></script>
+  <script src="agenda.js" defer></script>
 </body>
 </html>

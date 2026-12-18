@@ -447,12 +447,13 @@
       if (name && (!found.name || found.name === 'Sem nome' || data.preferName) && found.name !== name) { found.name = name; changed = true; }
       if (phone.length === 11 && found.phone.length === 10) { found.phone = phone; changed = true; }
       if (data.lastBooking && (!found.lastBooking || data.lastBooking > found.lastBooking)) { found.lastBooking = data.lastBooking; changed = true; }
+      if (data.birthDate && !found.birthDate) { found.birthDate = data.birthDate; changed = true; }
       return { status: changed ? 'updated' : 'same', client: found };
     }
     const client = {
       id: uid('cl-'), name: name || 'Sem nome', phone, email: String(data.email || '').trim(),
       notes: String(data.notes || '').trim(), source: data.source || 'manual',
-      createdAt: new Date().toISOString(), lastBooking: data.lastBooking || ''
+      createdAt: new Date().toISOString(), lastBooking: data.lastBooking || '', birthDate: data.birthDate || '', log: []
     };
     rows.push(client);
     return { status: 'added', client };

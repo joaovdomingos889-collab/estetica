@@ -81,13 +81,13 @@
       <h2 id="agModalTitle" class="modal__title">Novo agendamento</h2>
       <form id="agForm" novalidate>
         <div class="form-grid">
-          <div class="field field--full"><label for="fService">Serviço / procedimento</label><select id="fService" name="serviceId"></select></div>
-          <div class="field"><label for="fDate">Dia</label><input type="date" id="fDate" name="date" /></div>
-          <div class="field"><label for="fTime">Horário</label><select id="fTime" name="time"></select></div>
-          <div class="field"><label for="fName">Nome da cliente</label><input id="fName" name="clientName" maxlength="60" autocomplete="off" list="agClients" placeholder="Digite para buscar nas suas clientes" /><datalist id="agClients"></datalist></div>
-          <div class="field"><label for="fPhone">WhatsApp (DDD + número)</label><input id="fPhone" name="phone" inputmode="tel" maxlength="16" placeholder="(11) 98765-4321" /></div>
-          <div class="field"><label for="fStatus">Status</label><select id="fStatus" name="status"></select></div>
-          <div class="field field--full"><label for="fNotes">Observações (interno)</label><input id="fNotes" name="notes" maxlength="120" placeholder="Ex.: primeira sessão, alergia a…" /></div>
+          <div class="field field--full"><label for="agfService">Serviço / procedimento</label><select id="agfService" name="serviceId"></select></div>
+          <div class="field"><label for="agfDate">Dia</label><input type="date" id="agfDate" name="date" /></div>
+          <div class="field"><label for="agfTime">Horário</label><select id="agfTime" name="time"></select></div>
+          <div class="field"><label for="agfName">Nome da cliente</label><input id="agfName" name="clientName" maxlength="60" autocomplete="off" list="agClients" placeholder="Digite para buscar nas suas clientes" /><datalist id="agClients"></datalist></div>
+          <div class="field"><label for="agfPhone">WhatsApp (DDD + número)</label><input id="agfPhone" name="phone" inputmode="tel" maxlength="16" placeholder="(11) 98765-4321" /></div>
+          <div class="field"><label for="agfStatus">Status</label><select id="agfStatus" name="status"></select></div>
+          <div class="field field--full"><label for="agfNotes">Observações (interno)</label><input id="agfNotes" name="notes" maxlength="120" placeholder="Ex.: primeira sessão, alergia a…" /></div>
         </div>
         <p class="hint" id="agFormHint"></p>
         <div class="modal__actions">

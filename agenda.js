@@ -27,6 +27,10 @@
   const WEEKDAYS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
   const statusCls = { pendente: 'warning', confirmado: 'info', concluido: 'success', cancelado: 'danger' };
 
+  /* Embutida no painel (index.html) ou página própria (agenda.html) */
+  const EMBED = !document.getElementById('agLogin');
+  let bound = false;
+
   const st = { settings: null, services: [], appts: [], blocks: [], clients: [], date: todayISO(), view: 'day', service: '', editing: null };
 
   /* ---------------- Toast ---------------- */
@@ -35,13 +39,19 @@
     el.className = `toast toast--${type}`;
     el.setAttribute('role', type === 'error' ? 'alert' : 'status');
     el.innerHTML = `<span class="toast__icon" aria-hidden="true">${type === 'error' ? '✕' : '✓'}</span><span>${esc(message)}</span>`;
-    $('#agToasts').appendChild(el);
+    ($('#agToasts') || $('#toasts')).appendChild(el);
     setTimeout(() => { el.classList.add('is-leaving'); setTimeout(() => el.remove(), 300); }, type === 'error' ? 5000 : 3200);
   }
 
   /* ---------------- Modal ---------------- */
-  function openModal() { const m = $('#agModal'); m.classList.add('is-open'); m.setAttribute('aria-hidden', 'false'); document.body.classList.add('is-locked'); setTimeout(() => $('#fService').focus(), 50); }
-  function closeModal() { const m = $('#agModal'); m.classList.remove('is-open'); m.setAttribute('aria-hidden', 'true'); document.body.classList.remove('is-locked'); }
+  function openModal() { const m = $('#agModal'); m.classList.add('is-open'); m.setAttribute('aria-hidden', 'false'); document.body.classList.add('is-locked'); setTimeout(() => $('#agfService').focus(), 50); }
+  function closeModal() {
+    const m = $('#agModal');
+    if (!m.classList.contains('is-open')) return;
+    m.classList.remove('is-open'); m.setAttribute('aria-hidden', 'true');
+    const admin = document.getElementById('admin');
+    if (!admin || admin.hidden) document.body.classList.remove('is-locked'); /* no painel, a rolagem continua travada */
+  }
   document.addEventListener('click', (e) => { if (e.target.closest('#agModal [data-close]')) closeModal(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
 
@@ -291,20 +301,20 @@
     $('#agService').addEventListener('change', (e) => { st.service = e.target.value; render(); });
     $('#agNew').addEventListener('click', () => openForm(null));
     $('#agForm').addEventListener('submit', onSubmit);
-    $('#fService').addEventListener('change', () => fillTimes($('#fTime').value));
-    $('#fDate').addEventListener('change', () => fillTimes());
-    $('#fName').addEventListener('change', (e) => {
+    $('#agfService').addEventListener('change', () => fillTimes($('#agfTime').value));
+    $('#agfDate').addEventListener('change', () => fillTimes());
+    $('#agfName').addEventListener('change', (e) => {
       const c = st.clients.find((x) => x.name.toLowerCase() === e.target.value.trim().toLowerCase());
-      if (c && !$('#fPhone').value) $('#fPhone').value = fmtPhone(c.phone);
+      if (c && !$('#agfPhone').value) $('#agfPhone').value = fmtPhone(c.phone);
     });
-    $('#fPhone').addEventListener('input', (e) => { e.target.value = fmtPhone(e.target.value.replace(/\D/g, '').slice(0, 11)); });
+    $('#agfPhone').addEventListener('input', (e) => { e.target.value = fmtPhone(e.target.value.replace(/\D/g, '').slice(0, 11)); });
     $('#agDelete').addEventListener('click', async () => {
       const a = st.editing;
       if (!a || !window.confirm(`Excluir o agendamento de ${a.clientName} (${a.serviceName}, ${a.time})?`)) return;
       try { await Api.remove('appointments', a.id); toast('Agendamento excluído.'); closeModal(); await load(); render(); }
       catch (err) { toast(err.message, 'error'); }
     });
-    $('#agLogout').addEventListener('click', async () => { session.del(AUTH_KEY); await Api.auth.logout(); location.href = 'index.html'; });
+    if ($('#agLogout')) $('#agLogout').addEventListener('click', async () => { session.del(AUTH_KEY); await Api.auth.logout(); location.href = 'index.html'; });
 
     const board = $('#agBoard');
     board.addEventListener('change', async (e) => {
@@ -333,7 +343,7 @@
     window.addEventListener('storage', async () => { await load(); render(); });
     /* Modo online: busca novos agendamentos das clientes a cada 60 s (e ao voltar para a aba) */
     const pull = async () => {
-      if ($('#agApp').hidden || $('#agModal').classList.contains('is-open')) return;
+      if (!isVisible() || $('#agModal').classList.contains('is-open')) return;
       const before = st.appts.length;
       try { await Api.refresh(); await load(); render(); if (st.appts.length > before) toast(`${st.appts.length - before} novo(s) agendamento(s)!`); } catch (e) { /* tenta de novo depois */ }
     };
@@ -343,10 +353,33 @@
     }
   }
 
+  const isVisible = () => (EMBED
+    ? !$('#admin').hidden && $('#panel-agenda').classList.contains('is-active')
+    : !$('#agApp').hidden);
+  const fillServiceFilter = () => {
+    $('#agService').innerHTML = `<option value="">Todos os serviços</option>${st.services.map((s) => `<option value="${esc(s.id)}" ${st.service === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}`;
+  };
+
+  /** Usado pelo painel: abre a agenda na aba. opts = { date, view, newForClientId } */
+  window.AgendaPanel = {
+    async mount(opts = {}) {
+      if (!bound) { bind(); bound = true; }
+      await load();
+      fillServiceFilter();
+      if (opts.date && isValidISODate(opts.date)) { st.date = opts.date; st.view = 'day'; }
+      if (opts.view) st.view = opts.view;
+      render();
+      if (opts.newForClientId) {
+        const c = st.clients.find((x) => x.id === opts.newForClientId);
+        openForm(null, c ? { clientName: c.name, phone: c.phone } : {});
+      }
+    }
+  };
+
   async function showApp() {
     $('#agLogin').hidden = true;
     $('#agApp').hidden = false;
-    $('#agService').innerHTML = `<option value="">Todos os serviços</option>${st.services.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}`;
+    fillServiceFilter();
     const p = new URLSearchParams(location.search);
     if (isValidISODate(p.get('data') || '')) st.date = p.get('data');
     if (p.get('ver') === 'semana') st.view = 'week';
@@ -362,7 +395,7 @@
     await Api.init();
     await load();
     applyBranding();
-    bind();
+    bind(); bound = true;
     if (Api.auth.isAdmin()) { showApp(); }
     else {
       $('#agLogin').hidden = false;
@@ -380,5 +413,5 @@
     }
   }
 
-  document.addEventListener('DOMContentLoaded', () => { init().catch((e) => { console.error(e); toast('Erro ao carregar a agenda.', 'error'); }); });
+  if (!EMBED) document.addEventListener('DOMContentLoaded', () => { init().catch((e) => { console.error(e); toast('Erro ao carregar a agenda.', 'error'); }); });
 })();

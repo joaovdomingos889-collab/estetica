@@ -195,7 +195,7 @@
      ====================================================================== */
   const state = {
     settings: null, services: [], reviews: [], gallery: [],
-    serviceFilter: 'all', galleryFilter: 'all', galleryItems: [], lightboxIndex: 0
+    serviceFilter: 'all', serviceQuery: '', galleryFilter: 'all', galleryItems: [], lightboxIndex: 0
   };
 
   function applyColors(colors) {
@@ -299,8 +299,117 @@
   };
   const priceHtml = (s) => `<span class="price">${s.oldPrice && s.oldPrice > s.price ? `<del>${money(s.oldPrice)}</del>` : ''}${money(s.price)}</span>`;
 
+  /* ---------- Busca dinâmica de procedimentos ---------- */
+  /** Palavras que as clientes usam (sinônimos, queixas, regiões do corpo) por procedimento */
+  const SERVICE_TERMS = {
+    'svc-limpeza': 'limpeza cravos espinhas acne poros oleosidade pele oleosa extracao rosto facial',
+    'svc-microagulhamento': 'microagulhamento rugas cicatriz cicatrizes acne poros linhas finas colageno rejuvenescimento textura dermaroller',
+    'svc-peeling': 'peeling acido manchas melasma clarear clareamento rosto renovacao textura acne',
+    'svc-botox': 'botox toxina botulinica rugas linhas expressao testa pes de galinha olhos rejuvenescimento bruxismo suor',
+    'svc-bioestimuladores': 'bioestimulador rugas colageno flacidez firmeza sustentacao sculptra radiesse rejuvenescimento',
+    'svc-labial': 'preenchimento labial labios boca volume contorno acido hialuronico',
+    'svc-pdo': 'fios pdo rugas lifting flacidez rosto sem cirurgia papada sustentacao',
+    'svc-skinbooster': 'skinbooster rugas hidratacao pele seca vico brilho acido hialuronico linhas finas',
+    'svc-clareamento-intimo': 'clareamento intimo virilha axila axilas manchas escuras regiao intima',
+    'svc-laser': 'depilacao laser pelos pelo encravado foliculite axila virilha buco',
+    'svc-cera': 'depilacao cera pelos pernas axila virilha buco',
+    'svc-massagem': 'massagem relaxante relaxar estresse ansiedade tensao dor costas sono bem estar',
+    'svc-drenagem': 'drenagem linfatica inchaco retencao liquido pernas leveza circulacao gestante',
+    'svc-pos-operatorio': 'pre pos operatorio cirurgia plastica lipo abdominoplastia fibrose edema recuperacao',
+    'svc-enzimas': 'enzimas gordura localizada barriga papada flacidez celulite emagrecer medidas',
+    'svc-peim': 'peim vasinhos varizes pernas secagem microvasos',
+    'svc-gluteo': 'gluteo maxx bumbum gluteos levantar empinar volume flacidez',
+    'svc-gordura': 'gordura localizada celulite estrias barriga culote medidas emagrecer corpo flacidez'
+  };
+  /** Atalhos por objetivo (o que a cliente quer resolver) */
+  const SERVICE_GOALS = [
+    ['rugas', 'Rugas e linhas'], ['manchas', 'Manchas'], ['flacidez', 'Flacidez'], ['acne', 'Acne e cravos'],
+    ['gordura', 'Gordura localizada'], ['celulite', 'Celulite e estrias'], ['pelos', 'Pelos'], ['relaxar', 'Relaxar']
+  ];
+  const norm = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  /** Distância de edição limitada: tolera 1 erro de digitação (2 em palavras longas) */
+  function nearWord(a, b) {
+    if (a === b) return true;
+    const max = a.length >= 7 ? 2 : a.length >= 4 ? 1 : 0;
+    if (!max || Math.abs(a.length - b.length) > max) return false;
+    let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [i];
+      let best = i;
+      for (let j = 1; j <= b.length; j++) {
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        best = Math.min(best, cur[j]);
+      }
+      if (best > max) return false;
+      prev = cur;
+    }
+    return prev[b.length] <= max;
+  }
+  const serviceIndex = new Map();
+  function serviceHaystack(s) {
+    const key = [s.id, s.name, s.description, s.details, (s.benefits || []).join(' '), CATEGORIES[s.category] || '', SERVICE_TERMS[s.id] || ''].join(' | ');
+    const hit = serviceIndex.get(s.id);
+    if (hit && hit.key === key) return hit;
+    const name = norm(s.name);
+    const text = norm(key);
+    const entry = { key, name, text, words: Array.from(new Set(text.split(' '))) };
+    serviceIndex.set(s.id, entry);
+    return entry;
+  }
+  /** Pontua o procedimento para a busca. Todas as palavras precisam combinar.
+      fuzzy = combinou só por aproximação (erro de digitação). */
+  function scoreService(s, query) {
+    const terms = norm(query).split(' ').filter((t) => t.length > 1 || /\d/.test(t));
+    if (!terms.length) return { score: 1, fuzzy: false };
+    const h = serviceHaystack(s);
+    const terms2 = norm(SERVICE_TERMS[s.id] || '');
+    let score = 0, fuzzy = false;
+    for (const t of terms) {
+      if (h.name.split(' ').some((w) => w.startsWith(t))) score += 10;
+      else if ((' ' + terms2 + ' ').includes(' ' + t)) score += 7;
+      else if (h.words.some((w) => w === t)) score += 5;
+      else if (t.length >= 4 && h.words.some((w) => w.startsWith(t))) score += 3;
+      else if (h.words.some((w) => w.length >= 4 && nearWord(t, w))) { score += 1; fuzzy = true; }
+      else return { score: 0, fuzzy };
+    }
+    return { score, fuzzy };
+  }
+  function filteredServices() {
+    const q = state.serviceQuery || '';
+    const base = activeServices().filter((s) => state.serviceFilter === 'all' || s.category === state.serviceFilter);
+    if (!norm(q)) return base;
+    let hits = base.map((s) => Object.assign({ s }, scoreService(s, q))).filter((x) => x.score > 0);
+    /* Se há resultados exatos, não mostra os que vieram só por aproximação */
+    if (hits.some((x) => !x.fuzzy)) hits = hits.filter((x) => !x.fuzzy);
+    return hits.sort((a, b) => b.score - a.score).map((x) => x.s);
+  }
+  /** Destaca no texto as palavras buscadas (seguro: escapa antes) */
+  function highlight(text) {
+    const terms = norm(state.serviceQuery || '').split(' ').filter((t) => t.length > 1);
+    const safe = esc(text);
+    if (!terms.length) return safe;
+    const plain = String(text).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    const marks = [];
+    terms.forEach((t) => { let i = plain.indexOf(t); while (i > -1) { marks.push([i, i + t.length]); i = plain.indexOf(t, i + t.length); } });
+    if (!marks.length) return safe;
+    marks.sort((a, b) => a[0] - b[0]);
+    let out = '', pos = 0;
+    marks.forEach(([a, b]) => { if (a < pos) return; out += esc(String(text).slice(pos, a)) + '<mark>' + esc(String(text).slice(a, b)) + '</mark>'; pos = b; });
+    return out + esc(String(text).slice(pos));
+  }
+  function renderServiceSearchMeta(count) {
+    const q = (state.serviceQuery || '').trim();
+    const cat = state.serviceFilter !== 'all' ? ` em ${CATEGORIES[state.serviceFilter]}` : '';
+    $('#serviceSearchMeta').innerHTML = q || state.serviceFilter !== 'all'
+      ? `<span>${count} procedimento${count === 1 ? '' : 's'}${q ? ` para “${esc(q)}”` : ''}${cat}</span><button type="button" class="link-btn" id="serviceSearchClear">Limpar filtros</button>`
+      : `<span>${count} procedimentos</span>`;
+    $('#serviceSearchClearX').hidden = !q;
+    $$('#serviceGoals .goal').forEach((g) => { const on = norm(q) === g.dataset.goal; g.classList.toggle('is-active', on); g.setAttribute('aria-pressed', String(on)); });
+  }
+
   function renderServices() {
-    const list = activeServices().filter((s) => state.serviceFilter === 'all' || s.category === state.serviceFilter);
+    const list = filteredServices();
+    renderServiceSearchMeta(list.length);
     $('#servicesGrid').innerHTML = list.length ? list.map((s, i) => `
       <article class="service-card" style="animation-delay:${Math.min(i, 8) * 0.06}s">
         <div class="service-card__media" data-details="${esc(s.id)}" role="button" tabindex="0" aria-label="Ver detalhes de ${esc(s.name)}">
@@ -309,8 +418,8 @@
           ${badgeHtml(s, 'badge--float')}
         </div>
         <div class="service-card__body">
-          <h3 class="service-card__title"><button type="button" class="service-card__link" data-details="${esc(s.id)}">${esc(s.name)}</button></h3>
-          <p class="service-card__desc">${esc(s.description)}</p>
+          <h3 class="service-card__title"><button type="button" class="service-card__link" data-details="${esc(s.id)}">${highlight(s.name)}</button></h3>
+          <p class="service-card__desc">${highlight(s.description)}</p>
           <div class="service-card__meta">
             <span class="service-card__duration"><i data-lucide="clock"></i> ${esc(s.duration)} min</span>
             ${priceHtml(s)}
@@ -325,7 +434,10 @@
           </div>
         </div>
       </article>`).join('')
-      : `<div class="empty-state"><i data-lucide="sparkles"></i><p>Nenhum procedimento nesta categoria no momento.</p></div>`;
+      : (state.serviceQuery
+        ? `<div class="empty-state"><i data-lucide="search-x"></i><p>Não encontramos “${esc(state.serviceQuery)}”${state.serviceFilter !== 'all' ? ` em ${esc(CATEGORIES[state.serviceFilter])}` : ''}.</p>
+            <p class="muted">Tente outra palavra (ex.: rugas, manchas, pelos) ou <a href="${esc(waLink(state.settings.whatsapp, `Olá! Estou procurando um procedimento para: ${state.serviceQuery}. Podem me ajudar?`))}" target="_blank" rel="noopener">pergunte pelo WhatsApp</a>.</p></div>`
+        : `<div class="empty-state"><i data-lucide="sparkles"></i><p>Nenhum procedimento nesta categoria no momento.</p></div>`);
     refreshIcons();
   }
 
@@ -503,6 +615,29 @@
         c.setAttribute('aria-selected', String(on));
       });
       renderServices();
+    });
+    /* Busca dinâmica */
+    const search = $('#serviceSearch');
+    const goToResults = () => { if (window.matchMedia('(max-width: 767px)').matches) $('#serviceSearchMeta').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    search.addEventListener('input', debounce(() => { state.serviceQuery = search.value; renderServices(); }, 120));
+    search.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { search.value = ''; state.serviceQuery = ''; renderServices(); }
+      if (e.key === 'Enter') { e.preventDefault(); state.serviceQuery = search.value; renderServices(); search.blur(); goToResults(); }
+    });
+    $('#serviceSearchClearX').addEventListener('click', () => { search.value = ''; state.serviceQuery = ''; renderServices(); search.focus(); });
+    $('#serviceGoals').innerHTML = SERVICE_GOALS.map(([k, l]) => `<button type="button" class="goal" data-goal="${k}" aria-pressed="false">${esc(l)}</button>`).join('');
+    $('#serviceGoals').addEventListener('click', (e) => {
+      const g = e.target.closest('.goal');
+      if (!g) return;
+      const on = norm(state.serviceQuery) === g.dataset.goal;
+      state.serviceQuery = on ? '' : g.dataset.goal;
+      search.value = state.serviceQuery;
+      renderServices();
+    });
+    $('#serviceSearchMeta').addEventListener('click', (e) => {
+      if (!e.target.closest('#serviceSearchClear')) return;
+      search.value = ''; state.serviceQuery = ''; state.serviceFilter = 'all';
+      renderServiceFilters(); renderServices();
     });
     /* Filtro da galeria */
     $('#galleryFilters').addEventListener('click', (e) => {
@@ -987,6 +1122,7 @@
     document.body.classList.add('is-locked');
     $('#adminToday').textContent = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
     switchPanel(admin.panel);
+    updateCrmBadge();
   }
 
   async function hideAdmin() {
@@ -1004,7 +1140,7 @@
     $('#adminTitle').textContent = panel.dataset.title;
     toggleAdminSidebar(false);
     if (state.settings) applyColors(state.settings.colors); /* desfaz pré-visualização não salva */
-    const renderers = { clients: renderClientsAdmin, finance: renderFinanceAdmin, dashboard: renderDashboard, services: renderServicesAdmin, coupons: renderCouponsAdmin, reviews: renderReviewsAdmin, gallery: renderGalleryAdmin, settings: renderSettingsAdmin };
+    const renderers = { agenda: () => { const o = admin.agendaOpts || {}; admin.agendaOpts = null; return window.AgendaPanel.mount(o); }, crm: renderCrmAdmin, clients: renderClientsAdmin, finance: renderFinanceAdmin, dashboard: renderDashboard, services: renderServicesAdmin, coupons: renderCouponsAdmin, reviews: renderReviewsAdmin, gallery: renderGalleryAdmin, settings: renderSettingsAdmin };
     renderers[name]().catch((e) => { console.warn(e); toast('Erro ao carregar o painel.', 'error'); });
     $('.admin__content').scrollTop = 0;
   }
@@ -1123,6 +1259,461 @@
   const statCard = (icon, value, label) => `
     <div class="stat"><span class="stat__icon"><i data-lucide="${icon}"></i></span><span class="stat__value">${value}</span><span class="stat__label">${esc(label)}</span></div>`;
 
+  /* ---------- 8.0c Relacionamento com clientes (CRM) ---------- */
+  /* Monta todo dia, sozinho, as listas de quem deve receber mensagem:
+     manutenção/retorno, aniversário, clientes inativas e campanhas.
+     O envio abre o WhatsApp com o texto pronto e registra na ficha da cliente
+     (client.log) para não repetir. Estrutura pronta para ligar a API oficial depois. */
+
+  /** Retorno recomendado (dias) por procedimento: usado quando o procedimento não tem "returnDays" salvo */
+  const RETURN_DAYS = {
+    'svc-limpeza': 40, 'svc-microagulhamento': 30, 'svc-peeling': 21, 'svc-botox': 150, 'svc-bioestimuladores': 60,
+    'svc-labial': 270, 'svc-pdo': 365, 'svc-skinbooster': 30, 'svc-clareamento-intimo': 15, 'svc-laser': 40,
+    'svc-cera': 25, 'svc-massagem': 30, 'svc-drenagem': 7, 'svc-pos-operatorio': 0, 'svc-enzimas': 15,
+    'svc-peim': 30, 'svc-gluteo': 7, 'svc-gordura': 15
+  };
+  const returnDaysOf = (svc) => {
+    if (!svc) return 0;
+    if (svc.returnDays !== undefined && svc.returnDays !== null && svc.returnDays !== '') return Number(svc.returnDays) || 0;
+    if (RETURN_DAYS[svc.id] !== undefined) return RETURN_DAYS[svc.id];
+    return /c[ií]lios|lash|extens[aã]o/i.test(svc.name || '') ? 21 : 0;
+  };
+
+  const CRM_DEFAULTS = {
+    inactiveDays: 90,
+    birthdayCoupon: '',
+    templates: {
+      manutencao: 'Oi, {nome}! 💛 Aqui é da {clinica}. Já está chegando a hora da manutenção de {procedimento} para manter o resultado lindo. Quer garantir seu horário? É só escolher aqui: {link}',
+      aniversario: 'Feliz aniversário, {nome}! 🎉💛 Toda a equipe da {clinica} deseja um novo ciclo cheio de saúde, beleza e autoestima. {presente}Quando quiser se cuidar, é só agendar: {link}',
+      inativa: 'Oi, {nome}! Sentimos sua falta aqui na {clinica} 💛 Já faz {dias} dias desde o seu último cuidado ({procedimento}). Que tal reservar um momento só seu? Veja os horários: {link}'
+    },
+    campaigns: []
+  };
+  const CRM_TYPES = {
+    manutencao: { label: 'Manutenção / retorno', icon: 'repeat' },
+    aniversario: { label: 'Aniversários', icon: 'cake' },
+    inativa: { label: 'Clientes inativas', icon: 'user-round-x' },
+    campanha: { label: 'Campanhas', icon: 'megaphone' }
+  };
+  const AUDIENCES = {
+    todas: 'Todas as clientes',
+    comHistorico: 'Já foram atendidas',
+    inativas: 'Inativas',
+    nuncaAgendaram: 'Nunca agendaram',
+    procedimento: 'Fizeram um procedimento específico',
+    aniversarioMes: 'Aniversariantes do mês'
+  };
+  const crmCfg = () => {
+    const c = (state.settings && state.settings.crm) || {};
+    return Object.assign({}, CRM_DEFAULTS, c, { templates: Object.assign({}, CRM_DEFAULTS.templates, c.templates || {}), campaigns: c.campaigns || [] });
+  };
+  const daysBetween = (a, b) => Math.round((parseISODate(b) - parseISODate(a)) / 86400000);
+  const firstName = (n) => String(n || '').trim().split(/\s+/)[0] || '';
+  const sentLog = (c, type, ref) => (c.log || []).find((l) => l.type === type && (ref === undefined || l.ref === ref));
+
+  function fillTemplate(tpl, vars) {
+    return String(tpl || '').replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined ? vars[k] : m)).replace(/[ \t]{2,}/g, ' ').trim();
+  }
+  function crmLink(serviceId) {
+    const base = bookingLink().url;
+    return serviceId ? `${base}?servico=${encodeURIComponent(serviceId)}` : base;
+  }
+
+  /** Junta clientes cadastradas + quem só aparece na agenda, com o histórico de cada uma */
+  function buildCrmPeople(clients, appts) {
+    const byKey = new Map();
+    clients.forEach((c) => byKey.set(phoneKey(c.phone), { client: c, appts: [] }));
+    appts.forEach((a) => {
+      const k = phoneKey(a.phone);
+      if (!k) return;
+      if (!byKey.has(k)) byKey.set(k, { client: { id: '', name: a.clientName, phone: normalizePhone(a.phone), log: [], source: 'agenda' }, appts: [] });
+      byKey.get(k).appts.push(a);
+    });
+    return Array.from(byKey.values()).filter((p) => p.client.phone);
+  }
+
+  function computeCrm(clients, appts, services) {
+    const cfg = crmCfg();
+    const today = todayISO();
+    const year = today.slice(0, 4);
+    const svcById = new Map(services.map((s) => [s.id, s]));
+    const people = buildCrmPeople(clients, appts);
+    const out = { manutencao: [], aniversario: [], inativa: [], people };
+
+    people.forEach((p) => {
+      const c = p.client;
+      const active = p.appts.filter((a) => a.status !== 'cancelado');
+      const done = active.filter((a) => a.status === 'concluido' || (a.date < today && a.status === 'confirmado'));
+      const future = active.filter((a) => a.date >= today && a.status !== 'concluido');
+
+      /* Manutenção: último atendimento de cada procedimento + prazo de retorno */
+      const lastBySvc = {};
+      done.forEach((a) => { if (!lastBySvc[a.serviceId] || a.date > lastBySvc[a.serviceId].date) lastBySvc[a.serviceId] = a; });
+      Object.values(lastBySvc).forEach((a) => {
+        const days = returnDaysOf(svcById.get(a.serviceId));
+        if (!days) return;
+        const due = toISODate(addDays(parseISODate(a.date), days));
+        const diff = daysBetween(today, due); /* >0 faltam dias, <0 atrasada */
+        if (diff > 7 || diff < -45) return;
+        if (future.some((f) => f.serviceId === a.serviceId)) return;
+        if (sentLog(c, 'manutencao', a.id)) return;
+        out.manutencao.push({
+          person: p, ref: a.id, sort: diff,
+          context: `${a.serviceName} em ${fmtDate(a.date)} · retorno ${diff > 0 ? `em ${diff} dia${diff === 1 ? '' : 's'}` : diff === 0 ? 'hoje' : `atrasado ${-diff} dia${diff === -1 ? '' : 's'}`}`,
+          tag: diff <= 0 ? ['Na hora', 'warning'] : ['Esta semana', 'info'],
+          vars: { procedimento: a.serviceName, data: fmtDate(a.date), link: crmLink(a.serviceId) }
+        });
+      });
+
+      /* Aniversário: próximos 7 dias */
+      if (c.birthDate) {
+        const md = String(c.birthDate).slice(-5);
+        if (/^\d{2}-\d{2}$/.test(md)) {
+          let next = `${year}-${md}`;
+          if (md === '02-29' && !isValidISODate(next)) next = `${year}-02-28`;
+          if (next < today) next = `${Number(year) + 1}-${md === '02-29' ? '02-28' : md}`;
+          const diff = daysBetween(today, next);
+          if (diff <= 7 && !sentLog(c, 'aniversario', next.slice(0, 4))) {
+            const coupon = cfg.birthdayCoupon;
+            out.aniversario.push({
+              person: p, ref: next.slice(0, 4), sort: diff,
+              context: diff === 0 ? 'Faz aniversário hoje 🎂' : `Aniversário em ${fmtDate(next).slice(0, 5)} (${diff} dia${diff === 1 ? '' : 's'})`,
+              tag: diff === 0 ? ['Hoje', 'success'] : ['Em breve', 'info'],
+              vars: { presente: coupon ? `Seu presente: use o cupom ${coupon} no próximo agendamento 🎁 ` : '', cupom: coupon, link: crmLink() }
+            });
+          }
+        }
+      }
+
+      /* Inativa: sem atendimento há X dias e sem horário futuro */
+      if (done.length && !future.length) {
+        const last = done.reduce((m, a) => (a.date > m.date ? a : m), done[0]);
+        const since = daysBetween(last.date, today);
+        const recent = (c.log || []).some((l) => l.type === 'inativa' && daysBetween(String(l.at).slice(0, 10), today) < 45);
+        if (since >= cfg.inactiveDays && !recent) {
+          out.inativa.push({
+            person: p, ref: last.id, sort: -since,
+            context: `Último atendimento: ${last.serviceName} em ${fmtDate(last.date)} · ${since} dias`,
+            tag: since >= cfg.inactiveDays * 2 ? ['Há muito tempo', 'danger'] : ['Inativa', 'warning'],
+            vars: { procedimento: last.serviceName, dias: String(since), data: fmtDate(last.date), link: crmLink(last.serviceId) }
+          });
+        }
+      }
+    });
+    Object.keys(CRM_TYPES).forEach((k) => out[k] && out[k].sort((a, b) => a.sort - b.sort));
+    return out;
+  }
+
+  function campaignAudience(camp, people) {
+    const today = todayISO();
+    const cfg = crmCfg();
+    const month = today.slice(5, 7);
+    return people.filter((p) => {
+      const c = p.client;
+      if (c.optOut) return false;
+      const active = p.appts.filter((a) => a.status !== 'cancelado');
+      const done = active.filter((a) => a.status === 'concluido' || (a.date < today && a.status === 'confirmado'));
+      const future = active.some((a) => a.date >= today && a.status !== 'concluido');
+      switch (camp.audience) {
+        case 'comHistorico': return done.length > 0;
+        case 'nuncaAgendaram': return active.length === 0;
+        case 'inativas': {
+          if (!done.length || future) return false;
+          const last = done.reduce((m, a) => (a.date > m ? a.date : m), '');
+          return daysBetween(last, today) >= cfg.inactiveDays;
+        }
+        case 'procedimento': return done.some((a) => a.serviceId === camp.serviceId);
+        case 'aniversarioMes': return c.birthDate && String(c.birthDate).slice(-5, -3) === month;
+        default: return true;
+      }
+    });
+  }
+
+  /** Registra o envio na ficha da cliente (cria a ficha se ela só existia na agenda) */
+  async function logCrmSend(person, type, ref) {
+    let c = person.client;
+    if (!c.id) {
+      c = await Api.clients.upsert({ name: c.name, phone: c.phone, source: 'agenda' });
+      person.client = c;
+    }
+    const log = (c.log || []).concat({ type, ref, at: new Date().toISOString() }).slice(-100);
+    c.log = log;
+    await Api.update('clients', c.id, { log });
+  }
+
+  function crmItemHtml(item, type, text) {
+    const c = item.person.client;
+    return `
+      <li class="crm-item" data-key="${esc(type + '|' + phoneKey(c.phone) + '|' + item.ref)}">
+        <div class="crm-item__who">
+          <strong>${esc(c.name)}</strong>
+          <span class="muted">${esc(formatPhone(c.phone))}</span>
+          ${item.tag ? `<span class="badge badge--${item.tag[1]}">${esc(item.tag[0])}</span>` : ''}
+        </div>
+        <p class="crm-item__ctx">${esc(item.context)}</p>
+        <details class="crm-item__msg"><summary>Ver mensagem</summary><p>${esc(text)}</p></details>
+        <div class="crm-item__actions">
+          <a class="btn btn--gold btn--sm" href="${esc(waLink('55' + c.phone, text))}" target="_blank" rel="noopener" data-crm-send><i data-lucide="send"></i> Enviar no WhatsApp</a>
+          <button type="button" class="btn btn--ghost btn--sm" data-crm-skip><i data-lucide="eye-off"></i> Pular</button>
+        </div>
+      </li>`;
+  }
+
+  async function updateCrmBadge() {
+    try {
+      const [clients, appts, services] = await Promise.all([Api.list('clients'), Api.list('appointments'), Api.list('services')]);
+      const r = computeCrm(clients, appts, services);
+      const n = r.manutencao.length + r.aniversario.filter((x) => x.sort === 0).length + r.inativa.length;
+      const b = $('#crmBadge');
+      if (b) { b.textContent = n > 99 ? '99+' : String(n); b.hidden = !n; }
+    } catch (e) { /* ignora */ }
+  }
+
+  async function renderCrmAdmin() {
+    const [clients, appts, services] = await Promise.all([Api.list('clients'), Api.list('appointments'), Api.list('services')]);
+    const cfg = crmCfg();
+    const r = computeCrm(clients, appts, services);
+    const tab = admin.crmTab || 'manutencao';
+    const clinic = state.settings.clinicName;
+    const today = todayISO();
+    const sentToday = r.people.reduce((n, p) => n + (p.client.log || []).filter((l) => String(l.at).slice(0, 10) === today && !l.skipped).length, 0);
+    const items = {};
+    ['manutencao', 'aniversario', 'inativa'].forEach((t) => {
+      items[t] = r[t].map((it) => ({ it, text: fillTemplate(cfg.templates[t], Object.assign({ nome: firstName(it.person.client.name), clinica: clinic, link: crmLink() }, it.vars)) }));
+    });
+
+    const tabs = [['manutencao', r.manutencao.length], ['aniversario', r.aniversario.length], ['inativa', r.inativa.length], ['campanha', cfg.campaigns.length], ['config', '']];
+    const panel = $('#panel-crm');
+    panel.innerHTML = `
+      <div class="stats stats--fin">
+        ${statCard('repeat', r.manutencao.length, 'Manutenções para lembrar')}
+        ${statCard('cake', r.aniversario.length, 'Aniversários nos próximos 7 dias')}
+        ${statCard('user-round-x', r.inativa.length, `Inativas há ${cfg.inactiveDays}+ dias`)}
+        ${statCard('send', sentToday, 'Mensagens enviadas hoje')}
+      </div>
+      <div class="crm-tabs seg" id="crmTabs" role="tablist">
+        ${tabs.map(([k, n]) => `<button type="button" data-crm-tab="${k}" class="${tab === k ? 'is-active' : ''}" role="tab" aria-selected="${tab === k}">${k === 'config' ? 'Mensagens e ajustes' : esc(CRM_TYPES[k].label)}${n !== '' ? ` <span class="crm-count">${n}</span>` : ''}</button>`).join('')}
+      </div>
+      <div id="crmBody"></div>`;
+
+    const body = $('#crmBody');
+    const listCard = (t, intro, empty) => `
+      <div class="card">
+        <div class="card__head"><div><h2 class="card__title"><i data-lucide="${CRM_TYPES[t].icon}"></i> ${esc(CRM_TYPES[t].label)}</h2><p class="card__subtitle muted">${intro}</p></div>
+          ${items[t].length > 1 ? `<button type="button" class="btn btn--outline btn--sm" data-crm-next="${t}"><i data-lucide="fast-forward"></i> Enviar a próxima</button>` : ''}</div>
+        ${items[t].length ? `<ul class="crm-list">${items[t].map(({ it, text }) => crmItemHtml(it, t, text)).join('')}</ul>` : `<div class="empty-state"><i data-lucide="check-circle-2"></i><p>${empty}</p></div>`}
+      </div>`;
+
+    if (tab === 'manutencao') {
+      body.innerHTML = listCard('manutencao', 'Clientes cujo retorno vence nos próximos 7 dias ou já venceu (até 45 dias). O prazo de cada procedimento é ajustado em <strong>Serviços &amp; Preços</strong>. Quem já tem horário marcado não aparece.', 'Nenhuma manutenção para lembrar agora. 🎉');
+    } else if (tab === 'aniversario') {
+      body.innerHTML = listCard('aniversario', `Aniversariantes dos próximos 7 dias. Cadastre a data de nascimento na ficha da cliente (aba Clientes) ou importe dos contatos.${cfg.birthdayCoupon ? ` Presente configurado: cupom <strong>${esc(cfg.birthdayCoupon)}</strong>.` : ''}`, 'Nenhum aniversário nos próximos 7 dias.');
+    } else if (tab === 'inativa') {
+      body.innerHTML = listCard('inativa', `Clientes sem atendimento há ${cfg.inactiveDays} dias ou mais e sem horário marcado. Depois de contatada, a cliente só volta para a lista em 45 dias.`, 'Nenhuma cliente inativa. Ótimo sinal!');
+    } else if (tab === 'campanha') {
+      body.innerHTML = renderCampaigns(cfg, r.people);
+    } else {
+      body.innerHTML = renderCrmConfig(cfg);
+    }
+    refreshIcons();
+    updateCrmBadge();
+
+    $('#crmTabs').onclick = (e) => { const b = e.target.closest('[data-crm-tab]'); if (b) { admin.crmTab = b.dataset.crmTab; renderCrmAdmin(); } };
+
+    /* Envio / pular */
+    const findItem = (li) => {
+      const [t, key, ref] = li.dataset.key.split('|');
+      if (t === 'campanha') return { t, ref, person: r.people.find((p) => phoneKey(p.client.phone) === key) };
+      const found = r[t].find((x) => phoneKey(x.person.client.phone) === key && String(x.ref) === ref);
+      return found && { t, ref: found.ref, person: found.person };
+    };
+    panel.onclick = async (e) => {
+      const send = e.target.closest('[data-crm-send]');
+      const skip = e.target.closest('[data-crm-skip]');
+      const next = e.target.closest('[data-crm-next]');
+      if (next) { const first = $('.crm-list [data-crm-send]', body); if (first) first.click(); return; }
+      if (send || skip) {
+        const li = (send || skip).closest('.crm-item');
+        const it = findItem(li);
+        if (!it || !it.person) return;
+        if (skip) e.preventDefault();
+        li.classList.add('is-done');
+        try {
+          await logCrmSend(it.person, it.t, it.ref);
+          if (skip) { const c = it.person.client; c.log[c.log.length - 1].skipped = true; await Api.update('clients', c.id, { log: c.log }); }
+          toast(send ? `Mensagem aberta no WhatsApp para ${firstName(it.person.client.name)}. Marcada como enviada.` : 'Removida da lista.');
+          setTimeout(renderCrmAdmin, 350);
+        } catch (err) { li.classList.remove('is-done'); toast(errorMessage(err), 'error'); }
+        return;
+      }
+      if (tab === 'campanha') onCampaignClick(e, cfg, r.people);
+      if (tab === 'config') onCrmConfigClick(e, cfg);
+    };
+    if (tab === 'config') bindCrmConfig(cfg);
+  }
+
+  /* ----- Campanhas ----- */
+  function renderCampaigns(cfg, people) {
+    const camps = cfg.campaigns.slice().sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+    const open = camps.find((c) => c.id === admin.crmCampaign);
+    if (open) {
+      const audience = campaignAudience(open, people);
+      const pending = audience.filter((p) => !sentLog(p.client, 'campanha', open.id));
+      const sent = audience.length - pending.length;
+      const clinic = state.settings.clinicName;
+      return `
+        <div class="card">
+          <div class="card__head">
+            <div><button type="button" class="link-btn" data-camp-back>&larr; Campanhas</button>
+              <h2 class="card__title"><i data-lucide="megaphone"></i> ${esc(open.name)}</h2>
+              <p class="card__subtitle muted">Público: ${esc(AUDIENCES[open.audience] || '')}${open.audience === 'procedimento' ? ` (${esc((state.services.find((s) => s.id === open.serviceId) || {}).name || '')})` : ''} · ${audience.length} cliente(s) · sem quem pediu para não receber</p></div>
+            <div class="cl-head-actions">
+              ${pending.length ? `<button type="button" class="btn btn--gold btn--sm" data-crm-next="campanha"><i data-lucide="fast-forward"></i> Enviar a próxima</button>` : ''}
+              <button type="button" class="btn btn--ghost btn--sm" data-camp-edit="${esc(open.id)}"><i data-lucide="pencil"></i> Editar</button>
+            </div>
+          </div>
+          <div class="crm-progress"><span style="width:${audience.length ? Math.round((sent / audience.length) * 100) : 0}%"></span></div>
+          <p class="hint">${sent} de ${audience.length} enviadas. Para evitar bloqueio do WhatsApp, envie no máximo 30 a 50 por dia e só para quem conhece a clínica.</p>
+          ${pending.length ? `<ul class="crm-list">${pending.slice(0, 200).map((p) => crmItemHtml(
+            { person: p, ref: open.id, context: p.appts.length ? `${p.appts.filter((a) => a.status !== 'cancelado').length} atendimento(s)` : 'Ainda não agendou' },
+            'campanha',
+            fillTemplate(open.message, { nome: firstName(p.client.name), clinica: clinic, cupom: open.coupon || '', link: crmLink(open.serviceId && open.audience !== 'procedimento' ? open.serviceId : '') })
+          )).join('')}</ul>` : '<div class="empty-state"><i data-lucide="party-popper"></i><p>Campanha concluída: todas as clientes do público já receberam.</p></div>'}
+        </div>`;
+    }
+    return `
+      <div class="card">
+        <div class="card__head">
+          <div><h2 class="card__title"><i data-lucide="megaphone"></i> Campanhas promocionais</h2><p class="card__subtitle muted">Escolha o público, escreva a mensagem (pode usar um cupom) e envie uma a uma pelo WhatsApp. O sistema lembra quem já recebeu.</p></div>
+          <button type="button" class="btn btn--gold btn--sm" data-camp-new><i data-lucide="plus"></i> Nova campanha</button>
+        </div>
+        ${camps.length ? `<ul class="crm-camps">${camps.map((c) => {
+          const aud = campaignAudience(c, people);
+          const sent = aud.filter((p) => sentLog(p.client, 'campanha', c.id)).length;
+          return `<li>
+            <button type="button" class="crm-camp" data-camp-open="${esc(c.id)}">
+              <strong>${esc(c.name)}</strong>
+              <span class="muted">${esc(AUDIENCES[c.audience] || '')}${c.coupon ? ` · cupom ${esc(c.coupon)}` : ''} · criada em ${fmtDate((c.createdAt || '').slice(0, 10))}</span>
+              <span class="crm-progress"><span style="width:${aud.length ? Math.round((sent / aud.length) * 100) : 0}%"></span></span>
+              <small>${sent} de ${aud.length} enviadas</small>
+            </button>
+            <button type="button" class="icon-action icon-action--danger" data-camp-del="${esc(c.id)}" aria-label="Excluir campanha"><i data-lucide="trash-2"></i></button>
+          </li>`;
+        }).join('')}</ul>` : '<div class="empty-state"><i data-lucide="megaphone"></i><p>Nenhuma campanha ainda. Exemplos: "Semana da Limpeza de Pele", "Dia das Mães", "Volta às aulas".</p></div>'}
+      </div>`;
+  }
+
+  async function saveCrm(patch) {
+    const crm = Object.assign({}, crmCfg(), patch);
+    const saved = await Api.settings.update({ crm });
+    state.settings = saved;
+    return crm;
+  }
+
+  async function onCampaignClick(e, cfg) {
+    const openBtn = e.target.closest('[data-camp-open]');
+    const back = e.target.closest('[data-camp-back]');
+    const del = e.target.closest('[data-camp-del]');
+    const edit = e.target.closest('[data-camp-edit]');
+    if (e.target.closest('[data-camp-new]')) return openCampaignForm(null);
+    if (openBtn) { admin.crmCampaign = openBtn.dataset.campOpen; return renderCrmAdmin(); }
+    if (back) { admin.crmCampaign = ''; return renderCrmAdmin(); }
+    if (edit) return openCampaignForm(cfg.campaigns.find((c) => c.id === edit.dataset.campEdit));
+    if (del) {
+      const c = cfg.campaigns.find((x) => x.id === del.dataset.campDel);
+      if (!(await confirmDialog({ title: 'Excluir campanha?', message: `"${c.name}" será removida.`, confirmText: 'Excluir' }))) return;
+      try { await saveCrm({ campaigns: cfg.campaigns.filter((x) => x.id !== c.id) }); toast('Campanha excluída.'); renderCrmAdmin(); }
+      catch (err) { toast(errorMessage(err), 'error'); }
+    }
+  }
+
+  async function openCampaignForm(camp) {
+    const coupons = await Api.list('coupons');
+    const v = camp || { name: '', audience: 'comHistorico', serviceId: '', coupon: '', message: 'Oi, {nome}! 💛 Novidade na {clinica}: ... Use o cupom {cupom} e garanta seu horário: {link}\n\n(Se não quiser receber nossas novidades, é só responder SAIR.)' };
+    openFormModal({
+      title: camp ? 'Editar campanha' : 'Nova campanha',
+      submitText: camp ? 'Salvar' : 'Criar campanha',
+      body: `
+        <div class="form-grid">
+          <div class="field field--full"><label for="cpName">Nome da campanha</label><input id="cpName" name="name" maxlength="60" value="${esc(v.name)}" placeholder="Ex.: Semana da Limpeza de Pele" /></div>
+          <div class="field"><label for="cpAud">Público</label><select id="cpAud" name="audience">${Object.entries(AUDIENCES).map(([k, l]) => `<option value="${k}" ${v.audience === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+          <div class="field" id="cpSvcWrap"><label for="cpSvc">Procedimento</label><select id="cpSvc" name="serviceId"><option value="">${v.audience === 'procedimento' ? 'Selecione' : 'Nenhum (link geral)'}</option>${state.services.map((s) => `<option value="${esc(s.id)}" ${v.serviceId === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></div>
+          <div class="field"><label for="cpCoupon">Cupom (opcional)</label><select id="cpCoupon" name="coupon"><option value="">Sem cupom</option>${coupons.filter((c) => c.active).map((c) => `<option value="${esc(c.code)}" ${v.coupon === c.code ? 'selected' : ''}>${esc(c.code)} · ${c.type === 'percent' ? `${c.value}%` : money(c.value)} OFF</option>`).join('')}</select></div>
+          <div class="field field--full"><label for="cpMsg">Mensagem</label><textarea id="cpMsg" name="message" rows="6" maxlength="900">${esc(v.message)}</textarea>
+            <small class="hint">Use: {nome} primeiro nome · {clinica} · {cupom} · {link} link de agendamento. Crie cupons na aba Cupons.</small></div>
+        </div>`,
+      onSubmit: async (form) => {
+        const el = form.elements;
+        const data = { name: el.name.value.trim(), audience: el.audience.value, serviceId: el.serviceId.value, coupon: el.coupon.value, message: el.message.value.trim() };
+        const errors = {};
+        if (data.name.length < 3) errors.name = 'Dê um nome para a campanha.';
+        if (data.message.length < 10) errors.message = 'Escreva a mensagem.';
+        if (data.audience === 'procedimento' && !data.serviceId) errors.serviceId = 'Escolha o procedimento.';
+        if (/\{cupom\}/.test(data.message) && !data.coupon) errors.coupon = 'A mensagem usa {cupom}: escolha um cupom.';
+        if (!showErrors(form, errors)) return false;
+        const cfg = crmCfg();
+        const campaigns = camp
+          ? cfg.campaigns.map((c) => (c.id === camp.id ? Object.assign({}, c, data) : c))
+          : cfg.campaigns.concat(Object.assign({ id: 'cp-' + Date.now().toString(36), createdAt: new Date().toISOString() }, data));
+        await saveCrm({ campaigns });
+        if (!camp) admin.crmCampaign = campaigns[campaigns.length - 1].id;
+        toast(camp ? 'Campanha atualizada.' : 'Campanha criada! Agora é só enviar.');
+        renderCrmAdmin();
+      }
+    });
+  }
+
+  /* ----- Mensagens e ajustes ----- */
+  function renderCrmConfig(cfg) {
+    const tpl = (k, label, help) => `
+      <div class="field field--full"><label for="tpl-${k}">${label}</label><textarea id="tpl-${k}" name="${k}" rows="4" maxlength="700">${esc(cfg.templates[k])}</textarea><small class="hint">${help}</small></div>`;
+    return `
+      <form class="card" id="crmConfigForm" novalidate>
+        <div class="card__head"><div><h2 class="card__title"><i data-lucide="message-square-text"></i> Textos das mensagens</h2><p class="card__subtitle muted">As palavras entre chaves são trocadas automaticamente para cada cliente.</p></div></div>
+        <div class="form-grid">
+          ${tpl('manutencao', 'Lembrete de manutenção / retorno', 'Use: {nome} {procedimento} {data} (último atendimento) {clinica} {link}')}
+          ${tpl('aniversario', 'Mensagem de aniversário', 'Use: {nome} {clinica} {presente} (frase do cupom, se configurado) {cupom} {link}')}
+          ${tpl('inativa', 'Recuperação de cliente inativa', 'Use: {nome} {procedimento} {dias} (dias sem vir) {data} {clinica} {link}')}
+          <div class="field"><label for="crmInactive">Considerar inativa depois de (dias)</label><input id="crmInactive" name="inactiveDays" type="number" min="30" max="730" value="${esc(cfg.inactiveDays)}" /></div>
+          <div class="field"><label for="crmBday">Cupom de presente de aniversário</label><input id="crmBday" name="birthdayCoupon" maxlength="20" value="${esc(cfg.birthdayCoupon)}" placeholder="Ex.: NIVER15 (crie na aba Cupons)" style="text-transform:uppercase" /></div>
+        </div>
+        <div class="modal__actions">
+          <button type="button" class="btn btn--ghost" data-crm-reset>Restaurar textos padrão</button>
+          <button type="submit" class="btn btn--dark"><i data-lucide="save"></i> Salvar</button>
+        </div>
+      </form>
+      <div class="card">
+        <div class="card__head"><div><h2 class="card__title"><i data-lucide="bot"></i> Envio 100% automático</h2></div></div>
+        <p>Hoje o sistema encontra sozinho quem deve receber cada mensagem e você envia com um toque. Para o envio acontecer sem nenhum clique, é preciso a <strong>API oficial do WhatsApp Business</strong> (Meta) ou um serviço como Z-API, com custo por mensagem e aprovação dos textos pela Meta. As listas e os textos daqui já servem de base para essa ligação.</p>
+      </div>`;
+  }
+  function bindCrmConfig() {
+    $('#crmConfigForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const el = e.currentTarget.elements;
+      const days = Number(el.inactiveDays.value);
+      const coupon = el.birthdayCoupon.value.trim().toUpperCase();
+      const errors = {};
+      if (!(days >= 30 && days <= 730)) errors.inactiveDays = 'Entre 30 e 730 dias.';
+      if (coupon) {
+        const all = await Api.list('coupons');
+        if (!all.some((c) => c.code === coupon)) errors.birthdayCoupon = 'Cupom não encontrado. Crie na aba Cupons.';
+      }
+      if (!showErrors(e.currentTarget, errors)) return;
+      try {
+        await saveCrm({ inactiveDays: days, birthdayCoupon: coupon, templates: { manutencao: el.manutencao.value.trim(), aniversario: el.aniversario.value.trim(), inativa: el.inativa.value.trim() } });
+        toast('Mensagens salvas.');
+        renderCrmAdmin();
+      } catch (err) { toast(errorMessage(err), 'error'); }
+    });
+  }
+  async function onCrmConfigClick(e) {
+    if (!e.target.closest('[data-crm-reset]')) return;
+    if (!(await confirmDialog({ title: 'Restaurar textos padrão?', message: 'Os três textos voltam ao modelo original.', confirmText: 'Restaurar' }))) return;
+    try { await saveCrm({ templates: Object.assign({}, CRM_DEFAULTS.templates) }); toast('Textos restaurados.'); renderCrmAdmin(); }
+    catch (err) { toast(errorMessage(err), 'error'); }
+  }
+
   /* ---------- 8.0b Clientes (contatos + link de agendamento) ---------- */
   const SOURCE_LABELS = { 'agendamento online': 'Agendou pelo link', importado: 'Importado', manual: 'Cadastro manual', admin: 'Agendado pela clínica' };
 
@@ -1145,11 +1736,20 @@
     }
     try { return new TextDecoder('utf-8').decode(new Uint8Array(bytes)); } catch (e) { return str; }
   }
+  /** 1990-05-12 | 19900512 | --0512 | --05-12 | 12/05/1990 → 'AAAA-MM-DD' ou '--MM-DD' */
+  function parseBirth(v) {
+    const t = String(v || '').trim();
+    let m;
+    if ((m = t.match(/^(\d{4})-?(\d{2})-?(\d{2})/))) return `${m[1]}-${m[2]}-${m[3]}`;
+    if ((m = t.match(/^--(\d{2})-?(\d{2})/))) return `--${m[1]}-${m[2]}`;
+    if ((m = t.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?/))) return m[3] ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : `--${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+    return '';
+  }
   function parseVCF(text) {
     const out = [];
     const unfolded = text.replace(/\r\n/g, '\n').replace(/=\n/g, '=\n').replace(/\n[ \t]/g, '');
     unfolded.split(/BEGIN:VCARD/i).slice(1).forEach((card) => {
-      let name = '', n = '';
+      let name = '', n = '', bday = '';
       const phones = [];
       card.split('\n').forEach((line) => {
         const idx = line.indexOf(':');
@@ -1160,9 +1760,10 @@
         if (key === 'FN') name = value;
         else if (key === 'N') n = value.split(';').slice(0, 3).reverse().filter(Boolean).join(' ').trim();
         else if (key === 'TEL') phones.push({ v: value, mobile: /CELL|MOBILE|CEL/i.test(head) });
+        else if (key === 'BDAY') bday = parseBirth(value);
       });
       const ph = phones.find((p) => p.mobile && normalizePhone(p.v)) || phones.find((p) => normalizePhone(p.v));
-      out.push({ name: name || n, phone: ph ? ph.v : '' });
+      out.push({ name: name || n, phone: ph ? ph.v : '', birthDate: bday });
     });
     return out;
   }
@@ -1189,12 +1790,13 @@
     const iFirst = find(/^(first name|given name|primeiro nome|nome)$/);
     const iMiddle = find(/^(middle name|additional name|nome do meio)$/);
     const iLast = find(/^(last name|family name|sobrenome)$/);
+    const iBirth = find(/^(birthday|aniversario|aniversário|data de nascimento|nascimento)$/);
     const phoneCols = h.map((x, i) => (/(phone|telefone|celular|whatsapp|fone).*(value|valor)?$/.test(x) && !/(type|tipo|label)/.test(x) ? i : -1)).filter((i) => i >= 0);
     if (!phoneCols.length) return [];
     return rows.slice(1).map((r) => {
       const name = (iName >= 0 && r[iName]) ? r[iName] : [iFirst, iMiddle, iLast].filter((i) => i >= 0).map((i) => r[i] || '').join(' ');
       const phone = phoneCols.map((i) => r[i] || '').flatMap((v) => v.split(':::')).find((v) => normalizePhone(v)) || '';
-      return { name: name.trim(), phone };
+      return { name: name.trim(), phone, birthDate: iBirth >= 0 ? parseBirth(r[iBirth]) : '' };
     });
   }
 
@@ -1262,9 +1864,9 @@
                   <td data-label="WhatsApp"><a class="cl-wa" href="${esc(waLink('55' + c.phone, `Olá, ${c.name.split(' ')[0]}! Aqui é da ${state.settings.clinicName}. 😊`))}" target="_blank" rel="noopener"><i data-lucide="message-circle"></i> ${esc(formatPhone(c.phone))}</a></td>
                   <td data-label="Origem"><span class="badge badge--${c.source === 'agendamento online' ? 'success' : c.source === 'importado' ? 'info' : 'neutral'}">${esc(SOURCE_LABELS[c.source] || c.source)}</span></td>
                   <td data-label="Atendimentos">${i.count}${i.last ? `<br><small class="muted">último: ${fmtDate(i.last.date)}</small>` : ''}</td>
-                  <td data-label="Próximo horário">${i.next ? `<a href="agenda.html?data=${esc(i.next.date)}">${fmtDate(i.next.date)} às ${esc(i.next.time)}</a><br><small class="muted">${esc(i.next.serviceName)}</small>` : '<span class="muted">—</span>'}</td>
+                  <td data-label="Próximo horário">${i.next ? `<a href="#" data-goto-agenda="${esc(i.next.date)}">${fmtDate(i.next.date)} às ${esc(i.next.time)}</a><br><small class="muted">${esc(i.next.serviceName)}</small>` : '<span class="muted">—</span>'}</td>
                   <td data-label=""><div class="actions">
-                    <a class="icon-action" href="agenda.html?nova=1&cliente=${esc(c.id)}" title="Agendar para esta cliente" aria-label="Agendar para ${esc(c.name)}"><i data-lucide="calendar-plus"></i></a>
+                    <button type="button" class="icon-action" data-agenda-new="${esc(c.id)}" title="Agendar para esta cliente" aria-label="Agendar para ${esc(c.name)}"><i data-lucide="calendar-plus"></i></button>
                     <button type="button" class="icon-action" data-edit-client="${esc(c.id)}" aria-label="Editar ${esc(c.name)}"><i data-lucide="pencil"></i></button>
                     <button type="button" class="icon-action icon-action--danger" data-del-client="${esc(c.id)}" aria-label="Excluir ${esc(c.name)}"><i data-lucide="trash-2"></i></button>
                   </div></td>
@@ -1318,6 +1920,10 @@
     });
 
     panel.onclick = async (e) => {
+      const goAg = e.target.closest('[data-goto-agenda]');
+      const newAg = e.target.closest('[data-agenda-new]');
+      if (goAg) { e.preventDefault(); admin.agendaOpts = { date: goAg.dataset.gotoAgenda }; switchPanel('agenda'); return; }
+      if (newAg) { admin.agendaOpts = { newForClientId: newAg.dataset.agendaNew }; switchPanel('agenda'); return; }
       const edit = e.target.closest('[data-edit-client]');
       const del = e.target.closest('[data-del-client]');
       if (edit) openClientForm(clients.find((c) => c.id === edit.dataset.editClient));
@@ -1357,11 +1963,14 @@
           <div class="field field--full"><label for="clName">Nome</label><input id="clName" name="name" maxlength="80" value="${esc(v.name)}" /></div>
           <div class="field"><label for="clPhone">WhatsApp (DDD + número)</label><input id="clPhone" name="phone" inputmode="tel" maxlength="16" value="${esc(v.phone ? formatPhone(v.phone) : '')}" placeholder="(11) 98765-4321" /></div>
           <div class="field"><label for="clEmail">E-mail (opcional)</label><input id="clEmail" name="email" type="email" maxlength="80" value="${esc(v.email || '')}" /></div>
+          <div class="field"><label for="clBirth">Data de nascimento (opcional)</label><input id="clBirth" name="birthDate" type="date" value="${esc(/^\d{4}-\d{2}-\d{2}$/.test(v.birthDate || '') ? v.birthDate : '')}" />${v.birthDate && !/^\d{4}/.test(v.birthDate) ? `<small class="hint">Aniversário importado: ${esc(String(v.birthDate).slice(-2))}/${esc(String(v.birthDate).slice(-5, -3))}</small>` : ''}</div>
+          <div class="field" style="justify-content:flex-end">${switchHtml('optOut', !!v.optOut, 'Não quer receber promoções')}</div>
           <div class="field field--full"><label for="clNotes">Observações (interno)</label><input id="clNotes" name="notes" maxlength="160" value="${esc(v.notes || '')}" placeholder="Ex.: pele sensível, prefere horários de manhã" /></div>
         </div>`,
       onSubmit: async (form) => {
         const el = form.elements;
-        const data = { name: el.name.value.trim(), phone: normalizePhone(el.phone.value), email: el.email.value.trim(), notes: el.notes.value.trim() };
+        const data = { name: el.name.value.trim(), phone: normalizePhone(el.phone.value), email: el.email.value.trim(), notes: el.notes.value.trim(), optOut: el.optOut.checked };
+        if (el.birthDate.value) data.birthDate = el.birthDate.value;
         const errors = {};
         if (data.name.length < 2) errors.name = 'Informe o nome.';
         if (!data.phone) errors.phone = 'Telefone inválido. Use DDD + número.';
@@ -1500,7 +2109,7 @@
             <li>
               <div class="fin-rank__top"><span>${esc(r.name)} <small class="muted">· ${r.qty}x</small></span><strong>${money(r.total)}</strong></div>
               <div class="fin-rank__track"><span style="width:${pct(r.total, cur.revenue)}%"></span></div>
-            </li>`).join('')}</ul>` : '<div class="empty-state">Nenhum atendimento concluído neste mês. Marque os agendamentos como <strong>Concluído</strong> na aba Dashboard &amp; Agenda para somarem aqui.</div>'}
+            </li>`).join('')}</ul>` : '<div class="empty-state">Nenhum atendimento concluído neste mês. Marque os agendamentos como <strong>Concluído</strong> na aba Agenda para somarem aqui.</div>'}
         </div>
         <div class="card">
           <div class="card__head"><div><h2 class="card__title"><i data-lucide="pie-chart"></i> Despesas por categoria</h2><p class="card__subtitle muted">${esc(monthLabel(ym, true))}</p></div></div>
@@ -1614,24 +2223,68 @@
 
   /* ---------- 8.1 Dashboard & Agenda ---------- */
   async function renderDashboard() {
-    const [appts, blocks] = await Promise.all([Api.list('appointments'), Api.list('blocks')]);
+    const [appts, blocks, expenses] = await Promise.all([Api.list('appointments'), Api.list('blocks'), Api.list('expenses')]);
     const today = todayISO();
     const monthPrefix = today.slice(0, 7);
-    const active = appts.filter((a) => a.status !== 'cancelado');
-    const todayCount = active.filter((a) => a.date === today).length;
-    const upcoming = active.filter((a) => a.date >= today && a.status !== 'concluido');
-    const forecast = upcoming.reduce((s, a) => s + Number(a.finalPrice || 0), 0);
-    const doneMonth = appts.filter((a) => a.status === 'concluido' && a.date.startsWith(monthPrefix)).reduce((s, a) => s + Number(a.finalPrice || 0), 0);
-    const pending = appts.filter((a) => a.status === 'pendente').length;
     const f = admin.filter;
+
+    /* Faturado = atendimentos concluídos. Saídas = despesas lançadas. */
+    const fin = financeMonth(appts, expenses, monthPrefix);
+    const doneToday = fin.done.filter((a) => a.date === today);
+    const revToday = sum(doneToday, (a) => a.finalPrice);
+    /* Saídas de hoje: avulsas com data de hoje + fixas que vencem neste dia do mês */
+    const expToday = fin.exp.filter((e) => (e.recurring ? e.date.slice(8, 10) === today.slice(8, 10) : e.date === today));
+    const costToday = sum(expToday, (e) => e.amount);
+    const toReceiveToday = sum(fin.open.filter((a) => a.date === today), (a) => a.finalPrice);
+    const pending = appts.filter((a) => a.status === 'pendente' && a.date >= today).length;
+
+    /* Quem está marcada: hoje + próximos 6 dias */
+    const until = toISODate(addDays(new Date(), 6));
+    const booked = appts
+      .filter((a) => a.status !== 'cancelado' && a.date >= today && a.date <= until)
+      .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+    const byDay = booked.reduce((m, a) => { (m[a.date] = m[a.date] || []).push(a); return m; }, {});
+    const dayLabel = (iso) => {
+      if (iso === today) return 'Hoje';
+      if (iso === toISODate(addDays(new Date(), 1))) return 'Amanhã';
+      return parseISODate(iso).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' });
+    };
+    const moneyLine = (label, value, cls = '') => `<div class="dash-fin__row ${cls}"><span>${label}</span><strong>${money(value)}</strong></div>`;
 
     const panel = $('#panel-dashboard');
     panel.innerHTML = `
-      <div class="stats">
-        ${statCard('calendar', todayCount, 'Atendimentos hoje')}
-        ${statCard('clock', pending, 'Aguardando confirmação')}
-        ${statCard('trending-up', money(forecast), 'Receita prevista (próximos)')}
-        ${statCard('wallet', money(doneMonth), 'Realizado no mês')}
+      <div class="dash-fin">
+        <div class="card dash-fin__card">
+          <h2 class="card__title"><i data-lucide="sun"></i> Hoje <small class="muted">${parseISODate(today).toLocaleDateString('pt-BR', { day: '2-digit', month: 'long' })}</small></h2>
+          ${moneyLine(`<i data-lucide="arrow-down-circle"></i> Faturado <small class="muted">${doneToday.length} atendimento(s) concluído(s)</small>`, revToday, 'is-in')}
+          ${moneyLine(`<i data-lucide="arrow-up-circle"></i> Saídas <small class="muted">${expToday.length} despesa(s)</small>`, costToday, 'is-out')}
+          ${moneyLine('Saldo do dia', revToday - costToday, `is-total ${revToday - costToday >= 0 ? 'is-pos' : 'is-neg'}`)}
+          <p class="dash-fin__hint muted"><i data-lucide="clock"></i> Ainda a receber hoje: <strong>${money(toReceiveToday)}</strong> · ${pending} aguardando confirmação</p>
+        </div>
+        <div class="card dash-fin__card">
+          <h2 class="card__title"><i data-lucide="calendar-range"></i> Este mês <small class="muted">${esc(monthLabel(monthPrefix, true))}</small></h2>
+          ${moneyLine(`<i data-lucide="arrow-down-circle"></i> Faturado <small class="muted">${fin.done.length} atendimento(s)</small>`, fin.revenue, 'is-in')}
+          ${moneyLine(`<i data-lucide="arrow-up-circle"></i> Saídas <small class="muted">${fin.exp.length} despesa(s)</small>`, fin.costs, 'is-out')}
+          ${moneyLine(fin.profit >= 0 ? 'Lucro do mês' : 'Prejuízo do mês', fin.profit, `is-total ${fin.profit >= 0 ? 'is-pos' : 'is-neg'}`)}
+          <p class="dash-fin__hint muted"><i data-lucide="trending-up"></i> Ainda a receber no mês: <strong>${money(fin.forecast)}</strong> · <button type="button" class="link-btn" data-goto-panel="finance">ver Financeiro</button></p>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card__head">
+          <div><h2 class="card__title"><i data-lucide="users"></i> Quem está marcada</h2><p class="card__subtitle muted">Hoje e próximos 6 dias · ${booked.length} atendimento(s)</p></div>
+          <button type="button" class="btn btn--outline btn--sm" data-goto-panel="agenda"><i data-lucide="calendar-days"></i> Abrir agenda</button>
+        </div>
+        ${booked.length ? `<div class="dash-days">${Object.entries(byDay).map(([iso, list]) => `
+          <div class="dash-day${iso === today ? ' is-today' : ''}">
+            <h3 class="dash-day__title">${esc(dayLabel(iso))} <span>${list.length}</span></h3>
+            <ul class="dash-list">${list.map((a) => `
+              <li class="dash-item dash-item--${esc(a.status)}" data-goto-agenda="${esc(a.date)}" tabindex="0" role="button" aria-label="${esc(`${a.time} ${a.clientName} ${a.serviceName}`)}">
+                <span class="dash-item__time">${esc(a.time)}</span>
+                <span class="dash-item__info"><strong>${esc(a.clientName)}</strong><span>${esc(a.serviceName)}</span></span>
+                <span class="dash-item__end">${statusBadge(a.status)}<small>${money(a.finalPrice)}</small></span>
+              </li>`).join('')}</ul>
+          </div>`).join('')}</div>` : '<div class="empty-state"><i data-lucide="calendar-x"></i><p>Nenhuma cliente marcada para os próximos 7 dias. Envie o link de agendamento na aba Clientes.</p></div>'}
       </div>
       <div class="admin-grid admin-grid--2">
         <div class="card">
@@ -1674,6 +2327,12 @@
     renderApptTable(appts);
     renderBlockList(blocks);
     refreshIcons();
+    $$('[data-goto-panel]', panel).forEach((b) => b.addEventListener('click', () => switchPanel(b.dataset.gotoPanel)));
+    $$('.dash-item[data-goto-agenda]', panel).forEach((li) => {
+      const go = () => { admin.agendaOpts = { date: li.dataset.gotoAgenda }; switchPanel('agenda'); };
+      li.addEventListener('click', go);
+      li.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+    });
 
     /* Filtros */
     $('#rangeSeg').addEventListener('click', (e) => {
@@ -1877,6 +2536,7 @@
           <div class="field field--full"><label for="sDesc">Descrição</label><textarea id="sDesc" name="description" rows="3" maxlength="300">${esc(v.description)}</textarea></div>
           <div class="field"><label for="sDur">Duração (min)</label><input id="sDur" name="duration" type="number" min="10" max="480" step="5" value="${esc(v.duration)}" /></div>
           <div class="field"><label for="sPrice">Preço (R$)</label><input id="sPrice" name="price" inputmode="decimal" placeholder="180,00" value="${v.price !== '' ? esc(String(v.price).replace('.', ',')) : ''}" /></div>
+          <div class="field"><label for="sReturn">Retorno recomendado (dias)</label><input id="sReturn" name="returnDays" type="number" min="0" max="730" value="${esc(returnDaysOf(s || v))}" /><small class="hint">Para o lembrete de manutenção. 0 = sem lembrete.</small></div>
           <div class="field"><label for="sOld">Preço anterior (opcional)</label><input id="sOld" name="oldPrice" inputmode="decimal" placeholder="Para promoções" value="${v.oldPrice ? esc(String(v.oldPrice).replace('.', ',')) : ''}" /></div>
           <div class="field" style="justify-content:flex-end;gap:12px">
             ${switchHtml('active', v.active, 'Ativo no site')}
@@ -1890,7 +2550,8 @@
           name: el.name.value.trim(), category: el.category.value, badge: el.badge.value,
           description: el.description.value.trim(), duration: Number(el.duration.value),
           price: parseMoney(el.price.value), oldPrice: el.oldPrice.value.trim() ? parseMoney(el.oldPrice.value) : null,
-          active: el.active.checked, featured: el.featured.checked, image: el.image.value.trim()
+          active: el.active.checked, featured: el.featured.checked, image: el.image.value.trim(),
+          returnDays: Math.max(0, Math.min(730, Math.round(Number(el.returnDays.value) || 0)))
         };
         const errors = {};
         if (data.name.length < 3) errors.name = 'Informe o nome (mín. 3 caracteres).';
@@ -2391,6 +3052,9 @@
       initReviewForm();
       initAdmin();
       await renderSite();
+      /* Link de mensagem com procedimento: ?servico=svc-botox já deixa selecionado */
+      const svcParam = new URLSearchParams(location.search).get('servico');
+      if (svcParam) setTimeout(() => preselectService(svcParam), 300);
       /* Vindo da página de agenda (index.html#admin) já logada: abre o painel */
       if (location.hash === '#admin') {
         history.replaceState(null, '', location.pathname);
